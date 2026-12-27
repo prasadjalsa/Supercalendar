@@ -1,0 +1,44 @@
+import { db } from './db'
+import type { AppSettings } from './types'
+
+const SETTINGS_KEY = 'app_settings'
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  currency: 'INR',
+  currencySymbol: '₹',
+  weekStart: 1,                       // Monday
+  dateFormat: 'dd/MM/yyyy',
+  country: 'IN',
+  quietHoursEnabled: false,
+  quietHoursStart: '22:00',
+  quietHoursEnd: '07:00',
+  backupReminderDays: 7,
+  lastBackupAt: null,
+  setupWizardDone: false,
+  notificationsEnabled: false,
+  defaultReminderOffsets: [1440, 480], // 24 h before and 8 h (morning of)
+}
+
+export async function getSettings(): Promise<AppSettings> {
+  const row = await db.settings.get(SETTINGS_KEY)
+  if (!row) return { ...DEFAULT_SETTINGS }
+  return { ...DEFAULT_SETTINGS, ...(row.value as Partial<AppSettings>) }
+}
+
+export async function saveSettings(patch: Partial<AppSettings>): Promise<void> {
+  const current = await getSettings()
+  await db.settings.put({ key: SETTINGS_KEY, value: { ...current, ...patch } })
+}
+
+// Mark backup done right now
+export async function markBackupDone(): Promise<void> {
+  await saveSettings({ lastBackupAt: new Date().toISOString() })
+}
+
+// Returns true if a backup reminder should be shown
+export async function shouldShowBackupReminder(): Promise<boolean> {
+  const s = await getSettings()
+  if (!s.lastBackupAt) return true
+  const days = (Date.now() - new Date(s.lastBackupAt).getTime()) / 86_400_000
+  return days >= s.backupReminderDays
+}

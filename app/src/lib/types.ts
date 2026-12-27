@@ -1,0 +1,417 @@
+// ── Base ─────────────────────────────────────────────────────────────────────
+
+export interface BaseRecord {
+  id: string
+  createdAt: string   // ISO 8601
+  updatedAt: string   // ISO 8601
+  deletedAt: string | null
+  schemaVersion: number
+}
+
+// ── Calendar and notes ───────────────────────────────────────────────────────
+
+export type EventType = 'birthday' | 'anniversary' | 'special' | 'other'
+export type RepeatType = 'none' | 'yearly' | 'rrule'
+
+export interface CalendarEvent extends BaseRecord {
+  title: string
+  date: string            // YYYY-MM-DD
+  type: EventType
+  category: string | null
+  repeat: RepeatType
+  startYear: number | null
+  reminderOffsets: number[] // minutes before event
+  giftNotes: string
+  notes: string
+  rruleString: string | null
+}
+
+export interface ChecklistItem {
+  id: string
+  text: string
+  done: boolean
+}
+
+export type Mood = 'great' | 'good' | 'okay' | 'bad' | 'awful'
+
+export interface DayNote extends BaseRecord {
+  date: string            // YYYY-MM-DD
+  text: string
+  checklist: ChecklistItem[]
+  mood: Mood | null
+  tags: string[]
+  attachments: string[]   // attachment IDs
+}
+
+export interface Task extends BaseRecord {
+  title: string
+  rruleString: string | null
+  time: string | null     // HH:MM
+  priority: 'low' | 'medium' | 'high'
+  category: string | null
+  active: boolean
+}
+
+export interface TaskLog extends BaseRecord {
+  taskId: string
+  date: string
+  status: 'done' | 'skipped'
+  note: string
+}
+
+export interface Category extends BaseRecord {
+  name: string
+  color: string           // hex
+  kind: 'event' | 'finance'
+}
+
+export interface Holiday extends BaseRecord {
+  date: string
+  name: string
+  country: string         // ISO 3166-1 alpha-2
+}
+
+// ── Financial profile ────────────────────────────────────────────────────────
+
+export type AccountType = 'cash' | 'bank' | 'credit_card'
+
+export interface Account extends BaseRecord {
+  name: string
+  type: AccountType
+  openingBalance: string  // decimal string
+  openingDate: string     // YYYY-MM-DD
+  // currentBalance is computed, never stored
+}
+
+export interface CreditCard extends Account {
+  creditLimit: string
+  statementDay: number    // 1–28
+  dueDay: number          // days after statement close
+  minimumDueRule: 'full' | 'minimum' | 'custom'
+  minimumDuePercent: string | null
+  interestRateMonthly: string
+  lateFeeAmount: string
+  payingAccountId: string | null
+  autoPay: boolean
+  rewardPoints: number
+}
+
+export interface LoanPrepayment {
+  date: string
+  amount: string
+  reduceTenure: boolean
+}
+
+export interface LoanRateChange {
+  fromDate: string
+  newRate: string
+}
+
+export interface LoanEmiHoliday {
+  fromDate: string
+  toDate: string
+}
+
+export interface Loan extends BaseRecord {
+  name: string
+  lender: string
+  principal: string
+  interestRate: string    // annual %, decimal string
+  rateType: 'fixed' | 'floating'
+  tenureMonths: number
+  emiAmount: string
+  emiDay: number          // 1–28
+  startDate: string
+  payingAccountId: string | null
+  prepayments: LoanPrepayment[]
+  rateChanges: LoanRateChange[]
+  emiHolidays: LoanEmiHoliday[]
+  // remainingBalance and endDate are computed
+}
+
+export type FdCompounding = 'monthly' | 'quarterly' | 'half_yearly' | 'annual' | 'cumulative'
+export type FdPayoutOption = 'monthly' | 'quarterly' | 'at_maturity'
+
+export interface FD extends BaseRecord {
+  name: string
+  bank: string
+  principal: string
+  interestRate: string    // annual %
+  compounding: FdCompounding
+  payoutOption: FdPayoutOption
+  startDate: string
+  tenureMonths: number
+  tdsRate: string         // e.g. '10' for 10%
+  sourceAccountId: string | null
+  payoutAccountId: string | null
+  autoRenew: boolean
+  prematureWithdrawalPenalty: string  // % reduction on rate
+  // maturityDate and maturityAmount are computed
+}
+
+export type DebitShiftRule = 'none' | 'prev_working' | 'next_working'
+
+export interface RdInstallment {
+  date: string            // scheduled date
+  status: 'scheduled' | 'shifted' | 'paid' | 'missed'
+  shiftedToDate: string | null
+  penaltyApplied: boolean
+}
+
+export interface RD extends BaseRecord {
+  name: string
+  bank: string
+  monthlyInstallment: string
+  interestRate: string    // annual %
+  startDate: string
+  tenureMonths: number
+  debitDay: number        // 1–28
+  debitAccountId: string | null
+  debitShiftRule: DebitShiftRule
+  installments: RdInstallment[]
+  penaltyRate: string     // % per missed installment
+  // maturityDate and maturityAmount are computed
+}
+
+export type InvestmentType = 'sip' | 'mutual_fund' | 'stock' | 'other'
+
+export interface Investment extends BaseRecord {
+  name: string
+  type: InvestmentType
+  monthlyAmount: string | null  // SIP amount
+  sipDay: number | null
+  invested: string
+  currentValue: string
+  accountId: string | null
+}
+
+export type InsuranceFrequency = 'monthly' | 'quarterly' | 'half_yearly' | 'annual'
+
+export interface Insurance extends BaseRecord {
+  name: string
+  insType: string         // 'life' | 'health' | 'vehicle' | 'other'
+  provider: string
+  premium: string
+  frequency: InsuranceFrequency
+  nextDueDate: string
+  coverage: string
+  policyDocument: string | null
+}
+
+export type CardEmiStatus = 'active' | 'closed' | 'foreclosed'
+
+export interface CardEMI extends BaseRecord {
+  cardId: string
+  sourceTransactionId: string
+  principal: string
+  interestRate: string    // monthly %
+  processingFee: string
+  gst: string
+  tenureMonths: number
+  startStatementCloseDate: string   // ISO date — cycle anchor
+  installmentAmount: string
+  status: CardEmiStatus
+}
+
+// ── Money tracking ───────────────────────────────────────────────────────────
+
+export type TransactionType =
+  | 'income' | 'expense' | 'transfer' | 'refund' | 'cashback' | 'adjustment'
+
+export interface Transaction extends BaseRecord {
+  date: string
+  amount: string          // always positive
+  type: TransactionType
+  category: string | null
+  tags: string[]
+  paymentMethod: string | null
+  accountId: string
+  toAccountId: string | null  // transfers
+  note: string
+  attachment: string | null
+  recurringId: string | null
+  emiId: string | null
+  originalTransactionId: string | null  // for refunds
+  reimbursable: boolean
+  taxTag: string | null   // '80C' | 'interest_income' | etc.
+}
+
+export interface RecurringTransaction extends BaseRecord {
+  rruleString: string
+  amount: string
+  type: TransactionType
+  category: string | null
+  accountId: string
+  isVariable: boolean
+}
+
+export interface IncomeSource extends BaseRecord {
+  name: string
+  type: 'fixed' | 'variable'
+  expectedAmount: string
+  rruleString: string
+  // safeEstimateAmount is computed at forecast time, not stored
+}
+
+export interface BillMonthStatus {
+  yearMonth: string       // YYYY-MM
+  paid: boolean
+  paidDate: string | null
+}
+
+export interface Bill extends BaseRecord {
+  name: string
+  amount: string
+  isEstimated: boolean
+  dueDay: number | null
+  rruleString: string | null
+  accountId: string
+  autoDebit: boolean
+  monthlyStatus: BillMonthStatus[]
+}
+
+export type SubscriptionCycle = 'weekly' | 'monthly' | 'quarterly' | 'annual'
+
+export interface Subscription extends BaseRecord {
+  name: string
+  amount: string
+  renewalDate: string
+  cycle: SubscriptionCycle
+  accountId: string | null
+}
+
+export interface YearlyExpense extends BaseRecord {
+  name: string
+  amount: string
+  dueDate: string         // MM-DD for yearly recurrence
+  setAsideMonthly: string
+  accountId: string | null
+}
+
+export interface Budget extends BaseRecord {
+  category: string
+  monthlyLimit: string
+}
+
+export interface Goal extends BaseRecord {
+  name: string
+  targetAmount: string
+  savedAmount: string
+  targetDate: string
+  accountId: string | null
+}
+
+export type SplitDirection = 'lent' | 'borrowed'
+
+export interface SplitEntry extends BaseRecord {
+  person: string
+  amount: string
+  direction: SplitDirection
+  settled: boolean
+  settledDate: string | null
+  relatedTransactionId: string | null
+}
+
+export interface ImportRule extends BaseRecord {
+  pattern: string
+  category: string
+  accountId: string | null
+}
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+export interface AppSettings {
+  currency: string
+  currencySymbol: string
+  weekStart: 0 | 1          // 0=Sunday, 1=Monday
+  dateFormat: string
+  country: string
+  quietHoursEnabled: boolean
+  quietHoursStart: string   // HH:MM
+  quietHoursEnd: string     // HH:MM
+  backupReminderDays: number
+  lastBackupAt: string | null
+  setupWizardDone: boolean
+  notificationsEnabled: boolean
+  defaultReminderOffsets: number[]  // minutes before event
+}
+
+// ── Outbox (Phase 1C sync) ────────────────────────────────────────────────────
+
+export type OutboxOperation = 'upsert' | 'delete'
+
+export interface OutboxItem {
+  id: string
+  recordId: string
+  tableName: string
+  operation: OutboxOperation
+  payload: unknown
+  createdAt: string
+  retryCount: number
+  nextRetryAt: string
+  dead: boolean
+}
+
+// ── Computed (never stored) ───────────────────────────────────────────────────
+
+export type FinancialDateKind =
+  | 'rd_debit' | 'loan_emi' | 'card_emi' | 'card_statement' | 'card_due'
+  | 'fd_maturity' | 'rd_maturity' | 'bill_due' | 'subscription_renewal'
+  | 'insurance_premium' | 'sip' | 'yearly_expense'
+
+export type FinancialDateStatus = 'expected' | 'confirmed' | 'paid' | 'missed'
+
+export interface FinancialDate {
+  date: string
+  kind: FinancialDateKind
+  sourceId: string
+  amount: string
+  status: FinancialDateStatus
+  accountId: string
+  label: string
+}
+
+export interface ForecastItem {
+  date: string
+  source: string
+  accountId: string
+  amount: string            // positive=inflow, negative=outflow
+  confidence: 'fixed' | 'estimated'
+  label: string
+}
+
+// ── Backup ───────────────────────────────────────────────────────────────────
+
+export interface BackupData {
+  events: CalendarEvent[]
+  dayNotes: DayNote[]
+  tasks: Task[]
+  taskLogs: TaskLog[]
+  categories: Category[]
+  accounts: Account[]
+  loans: Loan[]
+  fds: FD[]
+  rds: RD[]
+  investments: Investment[]
+  insurances: Insurance[]
+  cardEmis: CardEMI[]
+  transactions: Transaction[]
+  recurringTransactions: RecurringTransaction[]
+  incomeSources: IncomeSource[]
+  bills: Bill[]
+  subscriptions: Subscription[]
+  yearlyExpenses: YearlyExpense[]
+  budgets: Budget[]
+  goals: Goal[]
+  splitEntries: SplitEntry[]
+  importRules: ImportRule[]
+  settings: AppSettings
+}
+
+export interface BackupFile {
+  version: number
+  exportedAt: string
+  appVersion: string
+  encrypted: false          // Phase 0: unencrypted. Phase 1B adds encrypted: true variant.
+  data: BackupData
+}

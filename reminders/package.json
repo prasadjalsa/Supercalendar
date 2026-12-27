@@ -1,0 +1,12 @@
+{
+  "name": "supercalendar-reminders",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node send.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

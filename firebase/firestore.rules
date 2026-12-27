@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Allow-list check: uid must be in config/access.uids
+    function isAllowed(uid) {
+      return exists(/databases/$(database)/documents/config/access)
+        && uid in get(/databases/$(database)/documents/config/access).data.uids;
+    }
+
+    // config/access is readable by anyone (needed during first-run lock check)
+    // but only writable via the first-run transaction (locked === false)
+    match /config/access {
+      allow read: if true;
+      // Writes handled server-side in Phase 1B first-run flow
+      allow write: if false;
+    }
+
+    // All user data lives under users/{uid}
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == uid
+        && isAllowed(uid);
+    }
+  }
+}

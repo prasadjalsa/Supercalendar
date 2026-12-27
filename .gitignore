@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build output
+app/dist/
+reminders/dist/
+
+# Environment variables — never commit these
+.env
+.env.local
+.env.*.local
+app/.env
+app/.env.local
+
+# Firebase local
+.firebase/
+firebase-debug.log
+firestore-debug.log
+
+# Editor
+.DS_Store
+*.local
+.vscode/settings.json
+
+# Test output
+coverage/
+app/coverage/

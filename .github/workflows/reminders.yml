@@ -1,0 +1,32 @@
+name: Send reminders
+
+# Runs every 5 minutes on a public repo (free, unlimited minutes).
+# Change to */30 for a private repo (stays within the 2000 min/month free allowance).
+#
+# IMPORTANT: GitHub disables scheduled workflows in public repos with no
+# activity for ~60 days. Re-enable via Actions → "Enable workflow" in the
+# GitHub UI, or push any small commit to main.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:        # allow manual trigger from GitHub UI
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install reminder dependencies
+        run: npm install
+        working-directory: reminders
+
+      - name: Run reminder script
+        run: node send.js
+        working-directory: reminders
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.FIREBASE_REMINDER_KEY }}

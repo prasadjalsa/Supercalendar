@@ -1,0 +1,69 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ── Tests (always run, no Firebase credentials needed) ─────────────────────
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install app dependencies
+        run: npm install
+        working-directory: app
+
+      - name: Run tests
+        run: npm test
+        working-directory: app
+
+  # ── Build + Deploy (push to main only, requires Firebase secrets) ──────────
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install app dependencies
+        run: npm install
+        working-directory: app
+
+      - name: Build app
+        run: npm run build
+        working-directory: app
+        env:
+          VITE_FIREBASE_API_KEY:              ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN:         ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID:          ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET:      ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID:              ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_VAPID_KEY:           ${{ secrets.VITE_FIREBASE_VAPID_KEY }}
+
+      - name: Write Firebase service account key
+        run: echo '${{ secrets.FIREBASE_DEPLOY_KEY }}' > /tmp/sa.json
+
+      - name: Deploy Firestore rules and indexes
+        run: npx firebase-tools deploy --only firestore --project ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+        working-directory: firebase
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: /tmp/sa.json
+
+      - name: Deploy to Firebase Hosting
+        run: npx firebase-tools deploy --only hosting --project ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+        working-directory: firebase
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: /tmp/sa.json
