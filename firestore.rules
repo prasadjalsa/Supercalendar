@@ -36,6 +36,10 @@ service cloud.firestore {
         && resource.data.used == false
         && request.resource.data.used == true
         && request.resource.data.usedBy == request.auth.uid;
+      // Admin can withdraw (delete) unused invites
+      allow delete: if request.auth != null
+        && isAllowed(request.auth.uid)
+        && resource.data.used == false;
     }
 
     // Recovery index: readable without auth so recovery works from any device.

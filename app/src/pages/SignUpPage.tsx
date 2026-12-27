@@ -50,6 +50,7 @@ export function SignUpPage() {
       if (msg === 'INVITE_REQUIRED')     set_error('An invite code is required to join.')
       else if (msg === 'INVITE_INVALID') set_error('Invite code not found. Check and try again.')
       else if (msg === 'INVITE_USED')    set_error('This invite code has already been used.')
+      else if (msg === 'INVITE_EXPIRED') set_error('This invite link has expired. Ask the admin for a new one.')
       else set_error(msg)
       set_working(false)
     }

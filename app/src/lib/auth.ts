@@ -20,12 +20,12 @@ import type { KeyBundle, RecoveryIndexDoc, InviteRecord, MemberPublicProfile } f
 
 // ── LocalStorage keys ─────────────────────────────────────────────────────────
 
-const LS_SALT           = 'sc_salt'
-const LS_EMAIL_LOCAL    = 'sc_email_local'
-const LS_RECOVERY_DK    = 'sc_recovery_dk'
+const LS_SALT             = 'sc_salt'
+const LS_EMAIL_LOCAL      = 'sc_email_local'
+const LS_RECOVERY_DK      = 'sc_recovery_dk'
 const LS_RECOVERY_AUTH_C  = 'sc_recovery_auth_c'
 const LS_RECOVERY_AUTH_IV = 'sc_recovery_auth_iv'
-const LS_DISPLAY_NAME   = 'sc_display_name'   // plaintext — shown on sign-in screen
+const LS_DISPLAY_NAME     = 'sc_display_name'   // plaintext — shown on sign-in screen
 
 function synthetic_email(uid_local: string): string {
   return `${uid_local}@supercal.local`
@@ -50,12 +50,19 @@ export async function check_app_claimed(): Promise<boolean> {
 
 export async function generate_invite(): Promise<string> {
   const code = bytes_to_hex(crypto.getRandomValues(new Uint8Array(4))).toUpperCase()
+  const now = new Date()
+  const expires_at = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
   await setDoc(doc(remote_db, 'invites', code), {
-    createdAt: new Date().toISOString(),
+    createdAt: now.toISOString(),
+    expiresAt: expires_at,
     used: false,
     usedBy: null,
   })
   return code
+}
+
+export async function withdraw_invite(code: string): Promise<void> {
+  await deleteDoc(doc(remote_db, 'invites', code))
 }
 
 export async function list_invites(): Promise<InviteRecord[]> {
@@ -82,6 +89,33 @@ export async function list_members(): Promise<{ members: MemberPublicProfile[]; 
     members: profiles.filter((p): p is MemberPublicProfile => p !== null),
     admin_uid: uids[0] ?? '',
   }
+}
+
+// ── Profile name ──────────────────────────────────────────────────────────────
+
+export async function update_profile_name(
+  name: string,
+  uid: string,
+  data_key: CryptoKey,
+): Promise<void> {
+  const { c: profile_c, iv: profile_iv } = await encrypt_json({ name }, data_key)
+
+  const [bundle_snap, pub_snap] = await Promise.all([
+    getDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle')),
+    getDoc(doc(remote_db, 'users', uid, 'public', 'profile')),
+  ])
+
+  if (!bundle_snap.exists()) throw new Error('KEY_BUNDLE_MISSING')
+  const bundle = bundle_snap.data() as KeyBundle
+  const joined_at = (pub_snap.data() as { joinedAt?: string } | undefined)?.joinedAt
+    ?? new Date().toISOString()
+
+  await Promise.all([
+    setDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle'), { ...bundle, profile_c, profile_iv }),
+    setDoc(doc(remote_db, 'users', uid, 'public', 'profile'), { name, joinedAt: joined_at }),
+  ])
+
+  localStorage.setItem(LS_DISPLAY_NAME, name)
 }
 
 // ── Sign up ───────────────────────────────────────────────────────────────────
@@ -125,7 +159,11 @@ export async function sign_up(
       const invite_ref = doc(remote_db, 'invites', invite_code.trim().toUpperCase())
       const invite_snap = await tx.get(invite_ref)
       if (!invite_snap.exists()) throw new Error('INVITE_INVALID')
-      if ((invite_snap.data() as { used: boolean }).used) throw new Error('INVITE_USED')
+      const invite_data = invite_snap.data() as { used: boolean; expiresAt?: string }
+      if (invite_data.used) throw new Error('INVITE_USED')
+      if (invite_data.expiresAt && new Date(invite_data.expiresAt) < new Date()) {
+        throw new Error('INVITE_EXPIRED')
+      }
       tx.update(access_ref, { uids: arrayUnion(uid) })
       tx.update(invite_ref, { used: true, usedBy: uid, usedByName: name })
     }
@@ -140,13 +178,11 @@ export async function sign_up(
     })
   })
 
-  // Public profile — readable by all members for the members list
   await setDoc(doc(remote_db, 'users', uid, 'public', 'profile'), {
     name,
     joinedAt: joined_at,
   })
 
-  // Recovery index — readable without auth so recovery works from any device
   const recovery_hash = await sha256_hex(recovery_raw)
   await setDoc(doc(remote_db, 'recovery', recovery_hash), {
     email_local: uid_local,
@@ -209,7 +245,6 @@ export async function recover(
   const recovery_hash = await sha256_hex(recovery_raw)
   const { wrapping_key: rec_wk, enc_key: rec_ek } = await recovery_raw_to_keys(recovery_raw)
 
-  // Look up recovery data via hash — no auth needed, works from any device
   const idx_snap = await getDoc(doc(remote_db, 'recovery', recovery_hash))
   if (!idx_snap.exists()) throw new Error('Recovery key not recognised. Check the key and try again.')
   const idx = idx_snap.data() as RecoveryIndexDoc
@@ -224,7 +259,6 @@ export async function recover(
   )
   const uid = credential.user.uid
 
-  // Fetch keyBundle to preserve the encrypted profile
   const old_snap = await getDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle'))
   const old_bundle = old_snap.exists() ? (old_snap.data() as KeyBundle) : null
 
@@ -250,7 +284,6 @@ export async function recover(
     profile_iv: old_bundle?.profile_iv ?? null,
   })
 
-  // Rotate recovery index: delete old hash, write new one
   const new_recovery_hash = await sha256_hex(new_recovery_raw)
   await deleteDoc(doc(remote_db, 'recovery', recovery_hash))
   await setDoc(doc(remote_db, 'recovery', new_recovery_hash), {
