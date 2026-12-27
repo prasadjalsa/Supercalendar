@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { remote_auth } from '../lib/firebase'
+import { load_session_key } from '../lib/auth'
 
 interface AuthContextValue {
   uid: string | null
@@ -27,14 +28,22 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
   const [display_name, set_display_name] = useState<string | null>(null)
 
   useEffect(() => {
-    return onAuthStateChanged(remote_auth, (user) => {
-      set_uid(user?.uid ?? null)
-      set_loading(false)
-      // Clear in-memory secrets when Firebase signs the user out
-      if (!user) {
+    return onAuthStateChanged(remote_auth, async (user) => {
+      if (user) {
+        set_uid(user.uid)
+        // Try to restore the data_key from IndexedDB (no password needed)
+        const stored_key = await load_session_key(user.uid)
+        if (stored_key) {
+          set_data_key(stored_key)
+          set_display_name(localStorage.getItem('sc_display_name'))
+        }
+        // If no stored key, data_key stays null → ProtectedApp redirects to SignIn
+      } else {
+        set_uid(null)
         set_data_key(null)
         set_display_name(null)
       }
+      set_loading(false)
     })
   }, [])
 

@@ -16,7 +16,23 @@ import {
   encrypt_json, decrypt_json,
   bytes_to_hex, hex_to_bytes, sha256_hex,
 } from './crypto'
+import { db } from './db'
 import type { KeyBundle, RecoveryIndexDoc, InviteRecord, MemberPublicProfile } from './types'
+
+// ── Session key (data_key persisted in IndexedDB) ─────────────────────────────
+
+export async function save_session_key(uid: string, data_key: CryptoKey): Promise<void> {
+  await db.keystore.put({ uid, data_key })
+}
+
+export async function load_session_key(uid: string): Promise<CryptoKey | null> {
+  const row = await db.keystore.get(uid)
+  return row?.data_key ?? null
+}
+
+async function clear_session_key(uid: string): Promise<void> {
+  await db.keystore.delete(uid)
+}
 
 // ── LocalStorage keys ─────────────────────────────────────────────────────────
 
@@ -215,6 +231,7 @@ export async function sign_up(
   localStorage.setItem(LS_RECOVERY_AUTH_IV, rec_auth_iv)
   localStorage.setItem(LS_DISPLAY_NAME, name)
 
+  await save_session_key(uid, data_key)
   return { recovery_display, data_key }
 }
 
@@ -249,6 +266,7 @@ export async function sign_in(password: string): Promise<{ data_key: CryptoKey; 
     localStorage.setItem(LS_DISPLAY_NAME, name)
   }
 
+  await save_session_key(credential.user.uid, data_key)
   return { data_key, name }
 }
 
@@ -323,11 +341,14 @@ export async function recover(
     localStorage.setItem(LS_DISPLAY_NAME, name)
   }
 
+  await save_session_key(uid, data_key)
   return { recovery_display: new_recovery_display, data_key, name }
 }
 
 // ── Sign out ──────────────────────────────────────────────────────────────────
 
 export async function sign_out(): Promise<void> {
+  const uid = remote_auth.currentUser?.uid
   await firebase_sign_out(remote_auth)
+  if (uid) await clear_session_key(uid)
 }

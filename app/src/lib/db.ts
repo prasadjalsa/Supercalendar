@@ -11,6 +11,11 @@ interface SettingsRow {
   value: unknown
 }
 
+interface KeystoreRow {
+  uid: string
+  data_key: CryptoKey
+}
+
 export class AppDB extends Dexie {
   events!: Table<CalendarEvent>
   dayNotes!: Table<DayNote>
@@ -37,6 +42,7 @@ export class AppDB extends Dexie {
   importRules!: Table<ImportRule>
   outbox!: Table<OutboxItem>
   settings!: Table<SettingsRow>
+  keystore!: Table<KeystoreRow>
 
   constructor(name = 'supercalendar') {
     super(name)
@@ -66,6 +72,9 @@ export class AppDB extends Dexie {
       importRules:           'id, deletedAt, updatedAt',
       outbox:                'id, createdAt, dead, nextRetryAt',
       settings:              'key',
+    })
+    this.version(2).stores({
+      keystore: 'uid',
     })
   }
 }
