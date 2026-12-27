@@ -26,10 +26,13 @@ export function SignInPage() {
       navigate('/', { replace: true })
     } catch (err: unknown) {
       const code = (err as { code?: string }).code
+      const msg  = err instanceof Error ? err.message : 'An unexpected error occurred.'
       if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
         set_error('Incorrect username or password.')
+      } else if (msg === 'USERNAME_NOT_FOUND') {
+        set_error('No account found for this username. New here? Create an account below.')
       } else {
-        set_error(err instanceof Error ? err.message : 'An unexpected error occurred.')
+        set_error(msg)
       }
       set_working(false)
     }

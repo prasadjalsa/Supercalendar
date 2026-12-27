@@ -58,6 +58,14 @@ service cloud.firestore {
       allow delete: if request.auth != null;
     }
 
+    // Username → email_local lookup: readable without auth so sign-in works on any device.
+    // Create is allowed for authenticated users; update/delete are blocked (username is permanent).
+    match /usernames/{username} {
+      allow read: if true;
+      allow create: if request.auth != null;
+      allow update, delete: if false;
+    }
+
     // Public profile: readable by any allowed member, writable only by the owner.
     // Intentionally less restrictive than the catch-all below so members can see each other.
     match /users/{uid}/public/{doc} {

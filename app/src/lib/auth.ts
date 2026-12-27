@@ -3,7 +3,6 @@ import {
   signInWithEmailAndPassword,
   signOut as firebase_sign_out,
   updatePassword,
-  updateEmail,
 } from 'firebase/auth'
 import {
   doc, getDoc, setDoc, deleteDoc, runTransaction, arrayUnion, arrayRemove,
@@ -208,6 +207,9 @@ export async function sign_up(
       profile_c,
       profile_iv,
     })
+
+    // Register username → email_local mapping (email_local == username for new accounts)
+    tx.set(doc(remote_db, 'usernames', username), { email_local: username })
   })
 
   await setDoc(doc(remote_db, 'users', uid, 'public', 'profile'), {
@@ -236,29 +238,34 @@ export async function sign_in(
   username: string,
   password: string,
 ): Promise<{ data_key: CryptoKey; name: string }> {
+  // Derive salt + look up email_local in parallel to hide Firestore latency
   const salt = await derive_salt_from_username(username)
-  const { auth_key, wrapping_key } = await derive_keys(password, salt)
+  const [{ auth_key, wrapping_key }, username_snap] = await Promise.all([
+    derive_keys(password, salt),
+    getDoc(doc(remote_db, 'usernames', username)),
+  ])
 
-  // Track whether we fell back to legacy (pre-username) credentials on this device
   let used_legacy = false
-  let active_wk = wrapping_key
+  let active_wk   = wrapping_key
+  let legacy_email_local: string | null = null
 
-  const credential = await signInWithEmailAndPassword(
-    remote_auth,
-    synthetic_email(username),
-    auth_key,
-  ).catch(async (first_err: unknown) => {
-    // Fall back to old random-salt credentials when this device has them
+  let credential
+  if (username_snap.exists()) {
+    // Known username — sign in using the stored email_local (may be a UUID for migrated accounts)
+    const { email_local } = username_snap.data() as { email_local: string }
+    credential = await signInWithEmailAndPassword(remote_auth, synthetic_email(email_local), auth_key)
+  } else {
+    // Unknown username — try legacy localStorage credentials on this device
     const old_salt_hex  = localStorage.getItem(LS_SALT_LEGACY)
     const old_uid_local = localStorage.getItem(LS_EMAIL_LOCAL_LEGACY)
-    if (!old_salt_hex || !old_uid_local) throw first_err
+    if (!old_salt_hex || !old_uid_local) throw new Error('USERNAME_NOT_FOUND')
     const old_salt = hex_to_bytes(old_salt_hex)
     const { auth_key: old_ak, wrapping_key: old_wk } = await derive_keys(password, old_salt)
-    const cred = await signInWithEmailAndPassword(remote_auth, synthetic_email(old_uid_local), old_ak)
-    active_wk   = old_wk
-    used_legacy = true
-    return cred
-  })
+    credential = await signInWithEmailAndPassword(remote_auth, synthetic_email(old_uid_local), old_ak)
+    active_wk          = old_wk
+    used_legacy        = true
+    legacy_email_local = old_uid_local
+  }
 
   const uid = credential.user.uid
   const bundle_snap = await getDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle'))
@@ -273,17 +280,20 @@ export async function sign_in(
     name = profile.name
   }
 
-  // Auto-migrate legacy account to username-based credentials
-  if (used_legacy) {
+  // Migrate legacy account: register username, re-wrap data_key with new derived keys,
+  // update Firebase Auth password. Firebase Auth email is left unchanged (no updateEmail needed).
+  if (used_legacy && legacy_email_local) {
     const new_wrapped_dk = await wrap_data_key(data_key, wrapping_key)
-    await updateEmail(credential.user, synthetic_email(username))
-    await updatePassword(credential.user, auth_key)
-    await setDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle'), {
-      ...bundle,
-      salt: bytes_to_hex(salt),
-      wrapped_data_key: new_wrapped_dk,
-      email_local: username,
-    })
+    // Register username first — throws if already taken (leaves legacy creds intact for retry)
+    await setDoc(doc(remote_db, 'usernames', username), { email_local: legacy_email_local })
+    await Promise.all([
+      setDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle'), {
+        ...bundle,
+        salt: bytes_to_hex(salt),
+        wrapped_data_key: new_wrapped_dk,
+      }),
+      updatePassword(credential.user, auth_key),
+    ])
     localStorage.removeItem(LS_SALT_LEGACY)
     localStorage.removeItem(LS_EMAIL_LOCAL_LEGACY)
   }
@@ -312,7 +322,7 @@ export async function recover(
   const auth_key = (await decrypt_json(idx.rec_auth_c, idx.rec_auth_iv, rec_ek)) as string
   const data_key = await unwrap_data_key(idx.rec_wrapped_dk, rec_wk)
 
-  // Sign in with the account associated with the recovery key
+  // Sign in using the email_local stored in the recovery index (UUID or old username)
   const credential = await signInWithEmailAndPassword(
     remote_auth,
     synthetic_email(idx.email_local),
@@ -323,8 +333,7 @@ export async function recover(
   const old_snap = await getDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle'))
   const old_bundle = old_snap.exists() ? (old_snap.data() as KeyBundle) : null
 
-  // Derive new salt from username — deterministic so this device (or any other)
-  // can sign in again with just username + new password, no localStorage needed.
+  // Derive new credentials from the chosen username — deterministic on any device
   const new_salt = await derive_salt_from_username(username)
   const { auth_key: new_auth_key, wrapping_key: new_wk } = await derive_keys(new_password, new_salt)
 
@@ -335,15 +344,17 @@ export async function recover(
   const new_rec_wrapped_dk = await wrap_data_key(data_key, new_rec_wk)
   const { c: new_rec_auth_c, iv: new_rec_auth_iv } = await encrypt_json(new_auth_key, new_rec_ek)
 
-  // Migrate Firebase Auth to username-based email and new derived password
-  await updateEmail(credential.user, synthetic_email(username))
+  // Update Firebase Auth password only (no email change — avoids verification requirement)
   await updatePassword(credential.user, new_auth_key)
+
+  // Register username → original email_local so any device can sign in with username
+  await setDoc(doc(remote_db, 'usernames', username), { email_local: idx.email_local })
 
   await setDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle'), {
     salt: bytes_to_hex(new_salt),
     wrapped_data_key: new_wrapped_dk,
     recovery_wrapped_data_key: new_rec_wrapped_dk,
-    email_local: username,
+    email_local: idx.email_local,  // keep original Firebase email prefix unchanged
     profile_c:  old_bundle?.profile_c  ?? null,
     profile_iv: old_bundle?.profile_iv ?? null,
   })
@@ -351,7 +362,7 @@ export async function recover(
   const new_recovery_hash = await sha256_hex(new_recovery_raw)
   await deleteDoc(doc(remote_db, 'recovery', recovery_hash))
   await setDoc(doc(remote_db, 'recovery', new_recovery_hash), {
-    email_local: username,
+    email_local: idx.email_local,  // unchanged — still the original Firebase email prefix
     rec_auth_c: new_rec_auth_c,
     rec_auth_iv: new_rec_auth_iv,
     rec_wrapped_dk: new_rec_wrapped_dk,
