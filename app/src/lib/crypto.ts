@@ -8,11 +8,11 @@ const ARGON2_OUTPUT_BYTES = 64
 
 // ── Binary helpers ────────────────────────────────────────────────────────────
 
-export function bytes_to_hex(b: Uint8Array): string {
+export function bytes_to_hex(b: Uint8Array<ArrayBuffer>): string {
   return Array.from(b, x => x.toString(16).padStart(2, '0')).join('')
 }
 
-export function hex_to_bytes(hex: string): Uint8Array {
+export function hex_to_bytes(hex: string): Uint8Array<ArrayBuffer> {
   const a = new Uint8Array(hex.length / 2)
   for (let i = 0; i < hex.length; i += 2) {
     a[i / 2] = parseInt(hex.slice(i, i + 2), 16)
@@ -20,17 +20,17 @@ export function hex_to_bytes(hex: string): Uint8Array {
   return a
 }
 
-export function bytes_to_b64(b: Uint8Array): string {
+export function bytes_to_b64(b: Uint8Array<ArrayBuffer>): string {
   return btoa(String.fromCharCode(...b))
 }
 
-export function b64_to_bytes(s: string): Uint8Array {
+export function b64_to_bytes(s: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(s), c => c.charCodeAt(0))
 }
 
 // ── Key derivation ────────────────────────────────────────────────────────────
 
-export function generate_salt(): Uint8Array {
+export function generate_salt(): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(16))
 }
 
@@ -43,10 +43,12 @@ function hkdf_params(info: string): HkdfParams {
   }
 }
 
-export async function derive_keys(password: string, salt: Uint8Array): Promise<{
+export async function derive_keys(password: string, salt: Uint8Array<ArrayBuffer>): Promise<{
   auth_key: string        // hex — used as Firebase Auth password
   wrapping_key: CryptoKey // AES-KW — wraps/unwraps the data_key
 }> {
+  // hash-wasm types the binary output as Uint8Array<ArrayBufferLike>; cast to the
+  // concrete ArrayBuffer variant that SubtleCrypto requires.
   const raw = (await argon2id({
     password,
     salt,
@@ -55,7 +57,7 @@ export async function derive_keys(password: string, salt: Uint8Array): Promise<{
     parallelism: ARGON2_PARALLELISM,
     hashLength: ARGON2_OUTPUT_BYTES,
     outputType: 'binary',
-  })) as Uint8Array
+  })) as unknown as Uint8Array<ArrayBuffer>
 
   const hkdf_key = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveBits'])
 
@@ -96,13 +98,13 @@ export async function unwrap_data_key(wrapped_b64: string, wrapping_key: CryptoK
 
 // ── Recovery key ─────────────────────────────────────────────────────────────
 
-export function generate_recovery_key(): { display: string; raw: Uint8Array } {
+export function generate_recovery_key(): { display: string; raw: Uint8Array<ArrayBuffer> } {
   const raw = crypto.getRandomValues(new Uint8Array(16))
   const display = bytes_to_hex(raw).toUpperCase().match(/.{4}/g)!.join('-')
   return { display, raw }
 }
 
-export function parse_recovery_key(input: string): Uint8Array {
+export function parse_recovery_key(input: string): Uint8Array<ArrayBuffer> {
   const hex = input.replace(/[-\s]/g, '').toLowerCase()
   if (hex.length !== 32 || !/^[0-9a-f]+$/.test(hex)) {
     throw new Error('Invalid recovery key format.')
@@ -110,7 +112,7 @@ export function parse_recovery_key(input: string): Uint8Array {
   return hex_to_bytes(hex)
 }
 
-export async function recovery_raw_to_keys(raw: Uint8Array): Promise<{
+export async function recovery_raw_to_keys(raw: Uint8Array<ArrayBuffer>): Promise<{
   wrapping_key: CryptoKey // AES-KW — wraps/unwraps the data_key
   enc_key: CryptoKey      // AES-GCM — encrypts the auth_key string for local storage
 }> {
