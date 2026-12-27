@@ -21,6 +21,10 @@ jobs:
         run: npm install
         working-directory: app
 
+      - name: Type check
+        run: npm run typecheck
+        working-directory: app
+
       - name: Run tests
         run: npm test
         working-directory: app
