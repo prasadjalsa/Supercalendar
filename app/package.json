@@ -15,7 +15,7 @@
     "decimal.js": "^10.4.3",
     "dexie": "^3.2.7",
     "fflate": "^0.8.2",
-    "hashwasm": "4.11.0",
+    "hash-wasm": "^4.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^6.28.0",
@@ -33,7 +33,7 @@
     "tailwindcss": "^3.4.14",
     "typescript": "~7.1.2",
     "vite": "^8.4.5",
-    "vite-plugin-pwa": "^0.21.0",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^3.0.0"
   }
 }
