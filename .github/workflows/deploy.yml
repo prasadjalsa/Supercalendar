@@ -54,7 +54,11 @@ jobs:
           VITE_FIREBASE_VAPID_KEY:           ${{ secrets.VITE_FIREBASE_VAPID_KEY }}
 
       - name: Write Firebase service account key
-        run: echo '${{ secrets.FIREBASE_DEPLOY_KEY }}' > /tmp/sa.json
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_DEPLOY_KEY }}
+        run: |
+          echo "$SA_JSON" > /tmp/sa.json
+          python3 -c "import sys,json; d=json.load(open('/tmp/sa.json')); print('Auth as:', d['client_email'])"
 
       - name: Deploy Firestore rules and indexes
         run: npx firebase-tools deploy --only firestore --project ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
