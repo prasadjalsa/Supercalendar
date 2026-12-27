@@ -306,6 +306,7 @@ export function ProfilePage() {
               </div>
             )}
 
+            {is_admin && (
             <button
               onClick={handle_generate_invite}
               disabled={invite_loading}
@@ -313,7 +314,8 @@ export function ProfilePage() {
             >
               {invite_loading ? 'Generating…' : 'Generate invite link'}
             </button>
-            {invite_url && (
+            )}
+            {is_admin && invite_url && (
               <div className="mt-2 bg-gray-50 rounded-lg p-3 space-y-2">
                 <p className="text-xs text-gray-500">Share this link — valid for 30 days:</p>
                 <p className="text-xs text-gray-700 break-all font-mono">{invite_url}</p>
