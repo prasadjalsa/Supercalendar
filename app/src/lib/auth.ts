@@ -4,7 +4,7 @@ import {
   signOut as firebase_sign_out,
   updatePassword,
 } from 'firebase/auth'
-import { doc, getDoc, setDoc, runTransaction } from 'firebase/firestore'
+import { doc, getDoc, setDoc, runTransaction, arrayUnion } from 'firebase/firestore'
 import { remote_auth, remote_db } from './firebase'
 import {
   generate_salt, derive_keys, generate_data_key,
@@ -13,14 +13,16 @@ import {
   encrypt_json, decrypt_json,
   bytes_to_hex, hex_to_bytes,
 } from './crypto'
+import type { KeyBundle } from './types'
 
 // ── LocalStorage keys ─────────────────────────────────────────────────────────
 
 const LS_SALT           = 'sc_salt'
 const LS_EMAIL_LOCAL    = 'sc_email_local'
-const LS_RECOVERY_DK    = 'sc_recovery_dk'      // recovery-wrapped data_key (b64)
-const LS_RECOVERY_AUTH_C  = 'sc_recovery_auth_c'  // AES-GCM ciphertext of auth_key
-const LS_RECOVERY_AUTH_IV = 'sc_recovery_auth_iv' // IV for the above
+const LS_RECOVERY_DK    = 'sc_recovery_dk'
+const LS_RECOVERY_AUTH_C  = 'sc_recovery_auth_c'
+const LS_RECOVERY_AUTH_IV = 'sc_recovery_auth_iv'
+const LS_DISPLAY_NAME   = 'sc_display_name'   // plaintext — shown on sign-in screen
 
 function synthetic_email(uid_local: string): string {
   return `${uid_local}@supercal.local`
@@ -30,12 +32,36 @@ export function has_local_account(): boolean {
   return !!localStorage.getItem(LS_SALT)
 }
 
+export function get_local_name(): string | null {
+  return localStorage.getItem(LS_DISPLAY_NAME)
+}
+
+// Returns true when config/access exists and is locked (app has at least one user).
+// Readable without auth per Firestore rules — safe to call from the sign-up page.
+export async function check_app_claimed(): Promise<boolean> {
+  const snap = await getDoc(doc(remote_db, 'config', 'access'))
+  return snap.exists() && (snap.data() as { locked: boolean }).locked
+}
+
+// ── Invite codes ──────────────────────────────────────────────────────────────
+
+export async function generate_invite(): Promise<string> {
+  const code = bytes_to_hex(crypto.getRandomValues(new Uint8Array(4))).toUpperCase()
+  await setDoc(doc(remote_db, 'invites', code), {
+    createdAt: new Date().toISOString(),
+    used: false,
+    usedBy: null,
+  })
+  return code
+}
+
 // ── Sign up ───────────────────────────────────────────────────────────────────
 
-export async function sign_up(password: string): Promise<{
-  recovery_display: string
-  data_key: CryptoKey
-}> {
+export async function sign_up(
+  password: string,
+  name: string,
+  invite_code?: string
+): Promise<{ recovery_display: string; data_key: CryptoKey }> {
   const salt = generate_salt()
   const salt_hex = bytes_to_hex(salt)
   const { auth_key, wrapping_key } = await derive_keys(password, salt)
@@ -55,20 +81,31 @@ export async function sign_up(password: string): Promise<{
   const wrapped_dk      = await wrap_data_key(data_key, wrapping_key)
   const rec_wrapped_dk  = await wrap_data_key(data_key, rec_wk)
   const { c: rec_auth_c, iv: rec_auth_iv } = await encrypt_json(auth_key, rec_ek)
+  const { c: profile_c, iv: profile_iv }   = await encrypt_json({ name }, data_key)
 
-  // Claim the allow-list spot and store the key bundle atomically
   await runTransaction(remote_db, async (tx) => {
     const access_ref = doc(remote_db, 'config', 'access')
     const snap = await tx.get(access_ref)
-    if (snap.exists() && (snap.data() as { locked: boolean }).locked) {
-      throw new Error('APP_CLAIMED')
+
+    if (!snap.exists() || !(snap.data() as { locked: boolean }).locked) {
+      tx.set(access_ref, { uids: [uid], locked: true })
+    } else {
+      if (!invite_code) throw new Error('INVITE_REQUIRED')
+      const invite_ref = doc(remote_db, 'invites', invite_code.trim().toUpperCase())
+      const invite_snap = await tx.get(invite_ref)
+      if (!invite_snap.exists()) throw new Error('INVITE_INVALID')
+      if ((invite_snap.data() as { used: boolean }).used) throw new Error('INVITE_USED')
+      tx.update(access_ref, { uids: arrayUnion(uid) })
+      tx.update(invite_ref, { used: true, usedBy: uid })
     }
-    tx.set(access_ref, { uids: [uid], locked: true })
+
     tx.set(doc(remote_db, 'users', uid, 'private', 'keyBundle'), {
       salt: salt_hex,
       wrapped_data_key: wrapped_dk,
       recovery_wrapped_data_key: rec_wrapped_dk,
       email_local: uid_local,
+      profile_c,
+      profile_iv,
     })
   })
 
@@ -77,15 +114,16 @@ export async function sign_up(password: string): Promise<{
   localStorage.setItem(LS_RECOVERY_DK, rec_wrapped_dk)
   localStorage.setItem(LS_RECOVERY_AUTH_C, rec_auth_c)
   localStorage.setItem(LS_RECOVERY_AUTH_IV, rec_auth_iv)
+  localStorage.setItem(LS_DISPLAY_NAME, name)
 
   return { recovery_display, data_key }
 }
 
 // ── Sign in ───────────────────────────────────────────────────────────────────
 
-export async function sign_in(password: string): Promise<CryptoKey> {
-  const salt_hex   = localStorage.getItem(LS_SALT)
-  const uid_local  = localStorage.getItem(LS_EMAIL_LOCAL)
+export async function sign_in(password: string): Promise<{ data_key: CryptoKey; name: string }> {
+  const salt_hex  = localStorage.getItem(LS_SALT)
+  const uid_local = localStorage.getItem(LS_EMAIL_LOCAL)
   if (!salt_hex || !uid_local) throw new Error('NO_LOCAL_ACCOUNT')
 
   const salt = hex_to_bytes(salt_hex)
@@ -102,8 +140,17 @@ export async function sign_in(password: string): Promise<CryptoKey> {
   )
   if (!bundle_snap.exists()) throw new Error('KEY_BUNDLE_MISSING')
 
-  const { wrapped_data_key } = bundle_snap.data() as { wrapped_data_key: string }
-  return unwrap_data_key(wrapped_data_key, wrapping_key)
+  const bundle = bundle_snap.data() as KeyBundle
+  const data_key = await unwrap_data_key(bundle.wrapped_data_key, wrapping_key)
+
+  let name = ''
+  if (bundle.profile_c && bundle.profile_iv) {
+    const profile = (await decrypt_json(bundle.profile_c, bundle.profile_iv, data_key)) as { name: string }
+    name = profile.name
+    localStorage.setItem(LS_DISPLAY_NAME, name)
+  }
+
+  return { data_key, name }
 }
 
 // ── Recover ───────────────────────────────────────────────────────────────────
@@ -111,7 +158,7 @@ export async function sign_in(password: string): Promise<CryptoKey> {
 export async function recover(
   recovery_key_input: string,
   new_password: string
-): Promise<{ recovery_display: string; data_key: CryptoKey }> {
+): Promise<{ recovery_display: string; data_key: CryptoKey; name: string }> {
   const uid_local   = localStorage.getItem(LS_EMAIL_LOCAL)
   const rec_dk      = localStorage.getItem(LS_RECOVERY_DK)
   const rec_auth_c  = localStorage.getItem(LS_RECOVERY_AUTH_C)
@@ -127,7 +174,6 @@ export async function recover(
   const auth_key = (await decrypt_json(rec_auth_c, rec_auth_iv, rec_ek)) as string
   const data_key = await unwrap_data_key(rec_dk, rec_wk)
 
-  // Sign in with old credentials (makes the user "recently authenticated")
   const credential = await signInWithEmailAndPassword(
     remote_auth,
     synthetic_email(uid_local),
@@ -135,12 +181,14 @@ export async function recover(
   )
   const uid = credential.user.uid
 
-  // Derive new keys from the new password
+  // Fetch old keyBundle to preserve the encrypted profile
+  const old_snap = await getDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle'))
+  const old_bundle = old_snap.exists() ? (old_snap.data() as KeyBundle) : null
+
   const new_salt = generate_salt()
   const new_salt_hex = bytes_to_hex(new_salt)
   const { auth_key: new_auth_key, wrapping_key: new_wk } = await derive_keys(new_password, new_salt)
 
-  // Generate a new recovery key
   const { display: new_recovery_display, raw: new_recovery_raw } = generate_recovery_key()
   const { wrapping_key: new_rec_wk, enc_key: new_rec_ek } = await recovery_raw_to_keys(new_recovery_raw)
 
@@ -155,6 +203,8 @@ export async function recover(
     wrapped_data_key: new_wrapped_dk,
     recovery_wrapped_data_key: new_rec_wrapped_dk,
     email_local: uid_local,
+    profile_c:  old_bundle?.profile_c  ?? null,
+    profile_iv: old_bundle?.profile_iv ?? null,
   })
 
   localStorage.setItem(LS_SALT, new_salt_hex)
@@ -162,7 +212,15 @@ export async function recover(
   localStorage.setItem(LS_RECOVERY_AUTH_C, new_rec_auth_c)
   localStorage.setItem(LS_RECOVERY_AUTH_IV, new_rec_auth_iv)
 
-  return { recovery_display: new_recovery_display, data_key }
+  // Decrypt name from old profile to pass back to the UI
+  let name = ''
+  if (old_bundle?.profile_c && old_bundle.profile_iv) {
+    const profile = (await decrypt_json(old_bundle.profile_c, old_bundle.profile_iv, data_key)) as { name: string }
+    name = profile.name
+    localStorage.setItem(LS_DISPLAY_NAME, name)
+  }
+
+  return { recovery_display: new_recovery_display, data_key, name }
 }
 
 // ── Sign out ──────────────────────────────────────────────────────────────────

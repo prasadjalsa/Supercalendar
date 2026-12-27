@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Navigate, Link, useNavigate } from 'react-router-dom'
-import { sign_in, has_local_account } from '../lib/auth'
+import { sign_in, has_local_account, get_local_name } from '../lib/auth'
 import { useAuth } from '../contexts/AuthContext'
 
 export function SignInPage() {
   const navigate = useNavigate()
-  const { uid, data_key, loading, set_data_key } = useAuth()
+  const { uid, data_key, loading, set_data_key, set_display_name } = useAuth()
   const [password, set_password] = useState('')
   const [error, set_error] = useState('')
   const [working, set_working] = useState(false)
@@ -14,13 +14,16 @@ export function SignInPage() {
   if (uid && data_key) return <Navigate to="/" replace />
   if (!has_local_account()) return <Navigate to="/signup" replace />
 
+  const local_name = get_local_name()
+
   async function handle_submit(e: React.FormEvent) {
     e.preventDefault()
     set_working(true)
     set_error('')
     try {
-      const key = await sign_in(password)
-      set_data_key(key)
+      const result = await sign_in(password)
+      set_data_key(result.data_key)
+      set_display_name(result.name)
       navigate('/', { replace: true })
     } catch (err: unknown) {
       const code = (err as { code?: string }).code
@@ -35,7 +38,9 @@ export function SignInPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-1">Welcome back</h1>
+      <h1 className="text-2xl font-bold text-gray-900 mb-1">
+        {local_name ? `Welcome back, ${local_name}` : 'Welcome back'}
+      </h1>
       <p className="text-sm text-gray-500 mb-8">Enter your password to unlock your data.</p>
 
       <form onSubmit={handle_submit} className="w-full max-w-sm space-y-4">

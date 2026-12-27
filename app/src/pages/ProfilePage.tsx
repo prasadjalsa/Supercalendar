@@ -1,22 +1,52 @@
 import { useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { downloadBackup, importData } from '../lib/backup'
-import { sign_out } from '../lib/auth'
+import { sign_out, generate_invite } from '../lib/auth'
 import { loadDemoData } from '../lib/demo'
 import { useAuth } from '../contexts/AuthContext'
 
 export function ProfilePage() {
-  const { data_key } = useAuth()
+  const { data_key, display_name } = useAuth()
+
+  const [invite_url, set_invite_url] = useState('')
+  const [invite_loading, set_invite_loading] = useState(false)
+  const [invite_copied, set_invite_copied] = useState(false)
 
   const [signing_out, set_signing_out] = useState(false)
   const [sign_out_error, set_sign_out_error] = useState('')
 
-  const [demo_loading, set_demo_loading] = useState(false)
-  const [demo_msg, set_demo_msg] = useState('')
-
   const file_input_ref = useRef<HTMLInputElement>(null)
   const [import_loading, set_import_loading] = useState(false)
   const [import_msg, set_import_msg] = useState('')
+
+  const [demo_loading, set_demo_loading] = useState(false)
+  const [demo_msg, set_demo_msg] = useState('')
+
+  async function handle_generate_invite() {
+    set_invite_loading(true)
+    set_invite_url('')
+    set_invite_copied(false)
+    try {
+      const code = await generate_invite()
+      set_invite_url(`${window.location.origin}/signup?invite=${code}`)
+    } finally {
+      set_invite_loading(false)
+    }
+  }
+
+  async function handle_share_invite() {
+    if ('share' in navigator) {
+      try {
+        await navigator.share({ title: 'SuperCalendar Invite', url: invite_url })
+      } catch {
+        // user cancelled the share sheet — ignore
+      }
+    } else {
+      await navigator.clipboard.writeText(invite_url)
+      set_invite_copied(true)
+      setTimeout(() => set_invite_copied(false), 2000)
+    }
+  }
 
   async function handle_sign_out() {
     set_signing_out(true)
@@ -62,6 +92,11 @@ export function ProfilePage() {
       <h1 className="text-xl font-semibold text-gray-900">Profile</h1>
 
       <Section title="Account">
+        {display_name && (
+          <p className="text-sm font-medium text-gray-800 py-2 border-b border-gray-100">
+            {display_name}
+          </p>
+        )}
         <button
           onClick={handle_sign_out}
           disabled={signing_out}
@@ -70,6 +105,29 @@ export function ProfilePage() {
           {signing_out ? 'Signing out…' : 'Sign out'}
         </button>
         {sign_out_error && <p className="text-xs text-red-500 mt-1">{sign_out_error}</p>}
+      </Section>
+
+      <Section title="Members">
+        <button
+          onClick={handle_generate_invite}
+          disabled={invite_loading}
+          className="w-full text-left text-sm text-indigo-600 py-2 disabled:opacity-50"
+        >
+          {invite_loading ? 'Generating…' : 'Generate invite link'}
+        </button>
+        {invite_url && (
+          <div className="mt-2 bg-gray-50 rounded-lg p-3 space-y-2">
+            <p className="text-xs text-gray-500">Share this one-time link:</p>
+            <p className="text-xs text-gray-700 break-all font-mono">{invite_url}</p>
+            <button
+              onClick={handle_share_invite}
+              className="text-sm font-medium text-indigo-600"
+            >
+              {invite_copied ? 'Copied!' : ('share' in navigator ? 'Share' : 'Copy link')}
+            </button>
+            <p className="text-xs text-gray-400">Valid until used once.</p>
+          </div>
+        )}
       </Section>
 
       <Section title="Finance profile">

@@ -413,6 +413,8 @@ export interface KeyBundle {
   wrapped_data_key: string            // b64
   recovery_wrapped_data_key: string   // b64
   email_local: string
+  profile_c?: string                  // AES-GCM ciphertext of { name }
+  profile_iv?: string
 }
 
 export type BackupFile =

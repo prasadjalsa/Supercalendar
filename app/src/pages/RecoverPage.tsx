@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext'
 
 export function RecoverPage() {
   const navigate = useNavigate()
-  const { loading, set_data_key } = useAuth()
+  const { loading, set_data_key, set_display_name } = useAuth()
   const [recovery_key, set_recovery_key] = useState('')
   const [new_password, set_new_password] = useState('')
   const [confirm, set_confirm] = useState('')
@@ -30,6 +30,7 @@ export function RecoverPage() {
     try {
       const result = await recover(recovery_key, new_password)
       set_data_key(result.data_key)
+      set_display_name(result.name)
       navigate('/recovery-key', { state: { recovery_display: result.recovery_display }, replace: true })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'An unexpected error occurred.'
