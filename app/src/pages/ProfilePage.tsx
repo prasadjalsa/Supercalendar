@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
+import { format } from 'date-fns'
 import { downloadBackup, importData } from '../lib/backup'
 import {
   sign_out, generate_invite, list_invites, list_members,
@@ -7,7 +8,45 @@ import {
 } from '../lib/auth'
 import { loadDemoData } from '../lib/demo'
 import { useAuth } from '../contexts/AuthContext'
-import type { InviteRecord, MemberPublicProfile } from '../lib/types'
+import {
+  list_accounts, delete_account, compute_all_balances,
+  list_loans, delete_loan,
+  list_fds, delete_fd,
+  list_rds, delete_rd,
+} from '../lib/money'
+import {
+  loan_amortize, fd_maturity_date, fd_net_maturity,
+  rd_maturity_date, rd_net_maturity,
+} from '../lib/finance'
+import { AccountForm } from '../components/AccountForm'
+import { LoanForm } from '../components/LoanForm'
+import { FDForm } from '../components/FDForm'
+import { RDForm } from '../components/RDForm'
+import { SetupWizard } from '../components/SetupWizard'
+import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD } from '../lib/types'
+
+type FinOpenForm =
+  | { kind: 'account'; initial: Account | CreditCard | null }
+  | { kind: 'loan'; initial: Loan | null }
+  | { kind: 'fd'; initial: FD | null }
+  | { kind: 'rd'; initial: RD | null }
+  | null
+
+function fmt_inr(n: number): string {
+  return `₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+}
+
+function loan_remaining(loan: Loan): { balance: string; months_left: number } {
+  const rows = loan_amortize(loan)
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const paid = rows.filter(r => r.date <= today)
+  const remaining = rows.filter(r => r.date > today)
+  const last = paid[paid.length - 1]
+  return {
+    balance: last ? last.closing_balance.toFixed(0) : loan.principal,
+    months_left: remaining.length,
+  }
+}
 
 export function ProfilePage() {
   const { data_key, display_name, uid, set_display_name } = useAuth()
@@ -39,6 +78,16 @@ export function ProfilePage() {
   const [demo_loading, set_demo_loading] = useState(false)
   const [demo_msg, set_demo_msg] = useState('')
 
+  // Finance section state
+  const [fin_accounts, set_fin_accounts] = useState<(Account | CreditCard)[]>([])
+  const [fin_balances, set_fin_balances] = useState<Record<string, number>>({})
+  const [fin_loans,    set_fin_loans]    = useState<Loan[]>([])
+  const [fin_fds,      set_fin_fds]      = useState<FD[]>([])
+  const [fin_rds,      set_fin_rds]      = useState<RD[]>([])
+  const [fin_loading,  set_fin_loading]  = useState(true)
+  const [fin_form,     set_fin_form]     = useState<FinOpenForm>(null)
+  const [show_wizard,  set_show_wizard]  = useState(false)
+
   const is_admin = !!uid && uid === admin_uid
 
   useEffect(() => {
@@ -53,6 +102,30 @@ export function ProfilePage() {
       .finally(() => set_members_loading(false))
   }, [])
 
+  useEffect(() => {
+    load_finance()
+  }, [])
+
+  async function load_finance() {
+    set_fin_loading(true)
+    try {
+      const [acc, bal, ln, fd_list, rd_list] = await Promise.all([
+        list_accounts(),
+        compute_all_balances(),
+        list_loans(),
+        list_fds(),
+        list_rds(),
+      ])
+      set_fin_accounts(acc)
+      set_fin_balances(bal)
+      set_fin_loans(ln)
+      set_fin_fds(fd_list)
+      set_fin_rds(rd_list)
+    } finally {
+      set_fin_loading(false)
+    }
+  }
+
   async function handle_save_name() {
     if (name_input.trim().length < 2) {
       set_name_error('Name must be at least 2 characters.')
@@ -65,7 +138,6 @@ export function ProfilePage() {
       await update_profile_name(name_input.trim(), uid, data_key)
       set_display_name(name_input.trim())
       set_editing_name(false)
-      // Refresh members list so the updated name shows there too
       list_members().then(({ members: mem, admin_uid: adm }) => {
         set_members(mem); set_admin_uid(adm)
       }).catch(() => undefined)
@@ -112,7 +184,6 @@ export function ProfilePage() {
     try {
       await remove_member(member_uid)
       set_members(prev => prev ? prev.filter(m => m.uid !== member_uid) : prev)
-      // Also remove any invites belonging to that member from local state
       set_invites(prev => prev ? prev.filter(i => i.usedBy !== member_uid) : prev)
     } catch { /* ignore */ } finally {
       set_removing_uid(null)
@@ -160,7 +231,6 @@ export function ProfilePage() {
 
   const now = new Date()
 
-  // Build a map of member uid → uid of whoever invited them, using accepted invites
   const inviter_of: Record<string, string> = {}
   if (invites) {
     for (const inv of invites) {
@@ -171,10 +241,78 @@ export function ProfilePage() {
   }
 
   function can_remove(member_uid: string): boolean {
-    if (member_uid === uid) return false           // can't remove yourself
-    if (member_uid === admin_uid) return false     // can't remove the admin
-    if (is_admin) return true                      // admin can remove anyone
-    return inviter_of[member_uid] === uid          // inviter can remove who they invited
+    if (member_uid === uid) return false
+    if (member_uid === admin_uid) return false
+    if (is_admin) return true
+    return inviter_of[member_uid] === uid
+  }
+
+  // Finance forms — render as full-screen overlays before the page content
+  if (show_wizard) {
+    return <SetupWizard onDone={() => { set_show_wizard(false); load_finance() }} />
+  }
+
+  if (fin_form) {
+    if (fin_form.kind === 'account') {
+      const target = fin_form.initial
+      return (
+        <AccountForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_account(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
+    if (fin_form.kind === 'loan') {
+      const target = fin_form.initial
+      return (
+        <LoanForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_loan(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
+    if (fin_form.kind === 'fd') {
+      const target = fin_form.initial
+      return (
+        <FDForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_fd(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
+    if (fin_form.kind === 'rd') {
+      const target = fin_form.initial
+      return (
+        <RDForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_rd(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
   }
 
   return (
@@ -344,7 +482,171 @@ export function ProfilePage() {
       </Section>
 
       <Section title="Finance profile">
-        <p className="text-sm text-gray-500">Accounts, loans, FDs, RDs built in Phase 3.</p>
+        {/* Setup wizard shortcut */}
+        <div className="flex items-center justify-between py-2 border-b border-gray-100">
+          <p className="text-sm text-gray-600">First time? Walk through the setup wizard.</p>
+          <button
+            onClick={() => set_show_wizard(true)}
+            className="text-sm font-medium text-indigo-600 ml-3"
+          >
+            Set up wizard
+          </button>
+        </div>
+
+        {fin_loading ? (
+          <p className="text-sm text-gray-400 py-3">Loading…</p>
+        ) : (
+          <>
+            {/* Accounts */}
+            <FinSubSection
+              title="Accounts"
+              onAdd={() => set_fin_form({ kind: 'account', initial: null })}
+              add_label="Add account"
+            >
+              {fin_accounts.length === 0 ? (
+                <p className="text-xs text-gray-400 py-1">No accounts added.</p>
+              ) : fin_accounts.map(a => {
+                const bal = fin_balances[a.id] ?? 0
+                const is_cc = a.type === 'credit_card'
+                const cc = a as CreditCard
+                return (
+                  <div key={a.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">{a.name}</p>
+                      <p className="text-xs text-gray-400">{is_cc ? 'Credit card' : a.type}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        {is_cc ? (
+                          <>
+                            <p className={`text-sm font-semibold ${bal > 0 ? 'text-orange-600' : 'text-gray-500'}`}>
+                              {bal > 0 ? `${fmt_inr(bal)} owed` : 'No outstanding'}
+                            </p>
+                            {cc.creditLimit && (
+                              <p className="text-xs text-gray-400">Limit {fmt_inr(parseFloat(cc.creditLimit))}</p>
+                            )}
+                          </>
+                        ) : (
+                          <p className={`text-sm font-semibold ${bal >= 0 ? 'text-green-700' : 'text-red-600'}`}>
+                            {fmt_inr(bal)}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => set_fin_form({ kind: 'account', initial: a })}
+                        className="text-xs text-indigo-600"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </FinSubSection>
+
+            {/* Loans */}
+            <FinSubSection
+              title="Loans"
+              onAdd={() => set_fin_form({ kind: 'loan', initial: null })}
+              add_label="Add loan"
+            >
+              {fin_loans.length === 0 ? (
+                <p className="text-xs text-gray-400 py-1">No loans added.</p>
+              ) : fin_loans.map(l => {
+                const { balance, months_left } = loan_remaining(l)
+                return (
+                  <div key={l.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">{l.name}</p>
+                      <p className="text-xs text-gray-400">{l.lender} · {months_left}m left</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(balance))}</p>
+                        <p className="text-xs text-gray-400">EMI {fmt_inr(parseFloat(l.emiAmount))}/mo</p>
+                      </div>
+                      <button
+                        onClick={() => set_fin_form({ kind: 'loan', initial: l })}
+                        className="text-xs text-indigo-600"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </FinSubSection>
+
+            {/* Fixed Deposits */}
+            <FinSubSection
+              title="Fixed Deposits"
+              onAdd={() => set_fin_form({ kind: 'fd', initial: null })}
+              add_label="Add FD"
+            >
+              {fin_fds.length === 0 ? (
+                <p className="text-xs text-gray-400 py-1">No FDs added.</p>
+              ) : fin_fds.map(f => {
+                const mat_date = fd_maturity_date(f)
+                const net = fd_net_maturity(f)
+                return (
+                  <div key={f.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">{f.name}</p>
+                      <p className="text-xs text-gray-400">{f.bank} · matures {format(new Date(mat_date + 'T12:00:00'), 'd MMM yyyy')}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(net.toFixed(0)))}</p>
+                        <p className="text-xs text-gray-400">Principal {fmt_inr(parseFloat(f.principal))}</p>
+                      </div>
+                      <button
+                        onClick={() => set_fin_form({ kind: 'fd', initial: f })}
+                        className="text-xs text-indigo-600"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </FinSubSection>
+
+            {/* Recurring Deposits */}
+            <FinSubSection
+              title="Recurring Deposits"
+              onAdd={() => set_fin_form({ kind: 'rd', initial: null })}
+              add_label="Add RD"
+            >
+              {fin_rds.length === 0 ? (
+                <p className="text-xs text-gray-400 py-1">No RDs added.</p>
+              ) : fin_rds.map(r => {
+                const mat_date = rd_maturity_date(r)
+                const net = rd_net_maturity(r)
+                const paid_count = r.installments.filter(i => i.status === 'paid').length
+                return (
+                  <div key={r.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">{r.name}</p>
+                      <p className="text-xs text-gray-400">{r.bank} · {paid_count}/{r.tenureMonths} paid · matures {format(new Date(mat_date + 'T12:00:00'), 'd MMM yyyy')}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(net.toFixed(0)))}</p>
+                        <p className="text-xs text-gray-400">{fmt_inr(parseFloat(r.monthlyInstallment))}/mo</p>
+                      </div>
+                      <button
+                        onClick={() => set_fin_form({ kind: 'rd', initial: r })}
+                        className="text-xs text-indigo-600"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </FinSubSection>
+          </>
+        )}
       </Section>
 
       <Section title="Data">
@@ -392,6 +694,30 @@ function Section({ title, children }: { title: string; children: React.ReactNode
         {title}
       </h2>
       <div className="px-4 pb-3">{children}</div>
+    </div>
+  )
+}
+
+function FinSubSection({
+  title,
+  onAdd,
+  add_label,
+  children,
+}: {
+  title: string
+  onAdd: () => void
+  add_label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="mt-3">
+      <div className="flex items-center justify-between mb-1.5">
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">{title}</p>
+        <button onClick={onAdd} className="text-xs font-medium text-indigo-600">
+          + {add_label}
+        </button>
+      </div>
+      {children}
     </div>
   )
 }
