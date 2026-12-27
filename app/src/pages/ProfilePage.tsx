@@ -35,9 +35,11 @@ export function ProfilePage() {
   }
 
   async function handle_share_invite() {
-    if ('share' in navigator) {
+    // Cast to optional so the else branch isn't narrowed to never by TypeScript
+    const nav = navigator as unknown as { share?: (d: { title?: string; url?: string }) => Promise<void> }
+    if (nav.share) {
       try {
-        await navigator.share({ title: 'SuperCalendar Invite', url: invite_url })
+        await nav.share({ title: 'SuperCalendar Invite', url: invite_url })
       } catch {
         // user cancelled the share sheet — ignore
       }
@@ -123,7 +125,7 @@ export function ProfilePage() {
               onClick={handle_share_invite}
               className="text-sm font-medium text-indigo-600"
             >
-              {invite_copied ? 'Copied!' : ('share' in navigator ? 'Share' : 'Copy link')}
+              {invite_copied ? 'Copied!' : ((navigator as unknown as { share?: unknown }).share ? 'Share' : 'Copy link')}
             </button>
             <p className="text-xs text-gray-400">Valid until used once.</p>
           </div>
