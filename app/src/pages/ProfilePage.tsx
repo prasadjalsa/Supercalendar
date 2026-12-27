@@ -1,16 +1,21 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { downloadBackup, importData } from '../lib/backup'
-import { sign_out, generate_invite } from '../lib/auth'
+import { sign_out, generate_invite, list_invites, list_members } from '../lib/auth'
 import { loadDemoData } from '../lib/demo'
 import { useAuth } from '../contexts/AuthContext'
+import type { InviteRecord, MemberPublicProfile } from '../lib/types'
 
 export function ProfilePage() {
-  const { data_key, display_name } = useAuth()
+  const { data_key, display_name, uid } = useAuth()
 
   const [invite_url, set_invite_url] = useState('')
   const [invite_loading, set_invite_loading] = useState(false)
   const [invite_copied, set_invite_copied] = useState(false)
+
+  const [members, set_members] = useState<MemberPublicProfile[] | null>(null)
+  const [invites, set_invites] = useState<InviteRecord[] | null>(null)
+  const [members_loading, set_members_loading] = useState(true)
 
   const [signing_out, set_signing_out] = useState(false)
   const [sign_out_error, set_sign_out_error] = useState('')
@@ -22,20 +27,30 @@ export function ProfilePage() {
   const [demo_loading, set_demo_loading] = useState(false)
   const [demo_msg, set_demo_msg] = useState('')
 
+  useEffect(() => {
+    set_members_loading(true)
+    Promise.all([list_members(), list_invites()])
+      .then(([mem, inv]) => { set_members(mem); set_invites(inv) })
+      .catch(() => { set_members([]); set_invites([]) })
+      .finally(() => set_members_loading(false))
+  }, [])
+
   async function handle_generate_invite() {
     set_invite_loading(true)
     set_invite_url('')
     set_invite_copied(false)
     try {
       const code = await generate_invite()
-      set_invite_url(`${window.location.origin}/signup?invite=${code}`)
+      const url = `${window.location.origin}/signup?invite=${code}`
+      set_invite_url(url)
+      // Refresh invite list to include the new code
+      list_invites().then(set_invites).catch(() => undefined)
     } finally {
       set_invite_loading(false)
     }
   }
 
   async function handle_share_invite() {
-    // Cast to optional so the else branch isn't narrowed to never by TypeScript
     const nav = navigator as unknown as { share?: (d: { title?: string; url?: string }) => Promise<void> }
     if (nav.share) {
       try {
@@ -110,25 +125,67 @@ export function ProfilePage() {
       </Section>
 
       <Section title="Members">
-        <button
-          onClick={handle_generate_invite}
-          disabled={invite_loading}
-          className="w-full text-left text-sm text-indigo-600 py-2 disabled:opacity-50"
-        >
-          {invite_loading ? 'Generating…' : 'Generate invite link'}
-        </button>
-        {invite_url && (
-          <div className="mt-2 bg-gray-50 rounded-lg p-3 space-y-2">
-            <p className="text-xs text-gray-500">Share this one-time link:</p>
-            <p className="text-xs text-gray-700 break-all font-mono">{invite_url}</p>
+        {members_loading ? (
+          <p className="text-sm text-gray-400 py-2">Loading…</p>
+        ) : (
+          <>
+            {members && members.length > 0 && (
+              <div className="mb-3 space-y-1">
+                {members.map(m => (
+                  <div key={m.uid} className="flex items-center justify-between py-1.5 border-b border-gray-50 last:border-0">
+                    <span className="text-sm text-gray-800">
+                      {m.name}
+                      {m.uid === uid && (
+                        <span className="ml-1.5 text-xs text-gray-400">(you)</span>
+                      )}
+                    </span>
+                    <span className="text-xs text-gray-400">
+                      {new Date(m.joinedAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {invites && invites.length > 0 && (
+              <div className="mb-3">
+                <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1.5">Invites</p>
+                <div className="space-y-1">
+                  {invites.map(inv => (
+                    <div key={inv.code} className="flex items-center justify-between py-1">
+                      <span className="text-xs font-mono text-gray-500">{inv.code}</span>
+                      <span className={`text-xs ${inv.used ? 'text-green-600' : 'text-amber-500'}`}>
+                        {inv.used
+                          ? `Accepted${inv.usedByName ? ` by ${inv.usedByName}` : ''}`
+                          : 'Pending'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <button
-              onClick={handle_share_invite}
-              className="text-sm font-medium text-indigo-600"
+              onClick={handle_generate_invite}
+              disabled={invite_loading}
+              className="w-full text-left text-sm text-indigo-600 py-2 disabled:opacity-50"
             >
-              {invite_copied ? 'Copied!' : ((navigator as unknown as { share?: unknown }).share ? 'Share' : 'Copy link')}
+              {invite_loading ? 'Generating…' : 'Generate invite link'}
             </button>
-            <p className="text-xs text-gray-400">Valid until used once.</p>
-          </div>
+            {invite_url && (
+              <div className="mt-2 bg-gray-50 rounded-lg p-3 space-y-2">
+                <p className="text-xs text-gray-500">Share this one-time link:</p>
+                <p className="text-xs text-gray-700 break-all font-mono">{invite_url}</p>
+                <button
+                  onClick={handle_share_invite}
+                  className="text-sm font-medium text-indigo-600"
+                >
+                  {invite_copied ? 'Copied!' : ((navigator as unknown as { share?: unknown }).share ? 'Share' : 'Copy link')}
+                </button>
+                <p className="text-xs text-gray-400">Valid until used once.</p>
+              </div>
+            )}
+          </>
         )}
       </Section>
 

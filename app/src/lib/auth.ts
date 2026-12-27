@@ -4,16 +4,19 @@ import {
   signOut as firebase_sign_out,
   updatePassword,
 } from 'firebase/auth'
-import { doc, getDoc, setDoc, runTransaction, arrayUnion } from 'firebase/firestore'
+import {
+  doc, getDoc, setDoc, deleteDoc, runTransaction, arrayUnion,
+  collection, getDocs, orderBy, query,
+} from 'firebase/firestore'
 import { remote_auth, remote_db } from './firebase'
 import {
   generate_salt, derive_keys, generate_data_key,
   wrap_data_key, unwrap_data_key,
   generate_recovery_key, recovery_raw_to_keys, parse_recovery_key,
   encrypt_json, decrypt_json,
-  bytes_to_hex, hex_to_bytes,
+  bytes_to_hex, hex_to_bytes, sha256_hex,
 } from './crypto'
-import type { KeyBundle } from './types'
+import type { KeyBundle, RecoveryIndexDoc, InviteRecord, MemberPublicProfile } from './types'
 
 // ── LocalStorage keys ─────────────────────────────────────────────────────────
 
@@ -55,6 +58,29 @@ export async function generate_invite(): Promise<string> {
   return code
 }
 
+export async function list_invites(): Promise<InviteRecord[]> {
+  const snap = await getDocs(query(collection(remote_db, 'invites'), orderBy('createdAt', 'desc')))
+  return snap.docs.map(d => ({ code: d.id, ...(d.data() as Omit<InviteRecord, 'code'>) }))
+}
+
+// ── Members ───────────────────────────────────────────────────────────────────
+
+export async function list_members(): Promise<MemberPublicProfile[]> {
+  const access_snap = await getDoc(doc(remote_db, 'config', 'access'))
+  if (!access_snap.exists()) return []
+  const uids = (access_snap.data() as { uids: string[] }).uids
+
+  const profiles = await Promise.all(
+    uids.map(async (uid) => {
+      const snap = await getDoc(doc(remote_db, 'users', uid, 'public', 'profile'))
+      if (!snap.exists()) return null
+      const data = snap.data() as Omit<MemberPublicProfile, 'uid'>
+      return { uid, ...data }
+    })
+  )
+  return profiles.filter((p): p is MemberPublicProfile => p !== null)
+}
+
 // ── Sign up ───────────────────────────────────────────────────────────────────
 
 export async function sign_up(
@@ -83,6 +109,8 @@ export async function sign_up(
   const { c: rec_auth_c, iv: rec_auth_iv } = await encrypt_json(auth_key, rec_ek)
   const { c: profile_c, iv: profile_iv }   = await encrypt_json({ name }, data_key)
 
+  const joined_at = new Date().toISOString()
+
   await runTransaction(remote_db, async (tx) => {
     const access_ref = doc(remote_db, 'config', 'access')
     const snap = await tx.get(access_ref)
@@ -96,7 +124,7 @@ export async function sign_up(
       if (!invite_snap.exists()) throw new Error('INVITE_INVALID')
       if ((invite_snap.data() as { used: boolean }).used) throw new Error('INVITE_USED')
       tx.update(access_ref, { uids: arrayUnion(uid) })
-      tx.update(invite_ref, { used: true, usedBy: uid })
+      tx.update(invite_ref, { used: true, usedBy: uid, usedByName: name })
     }
 
     tx.set(doc(remote_db, 'users', uid, 'private', 'keyBundle'), {
@@ -108,6 +136,21 @@ export async function sign_up(
       profile_iv,
     })
   })
+
+  // Public profile — readable by all members for the members list
+  await setDoc(doc(remote_db, 'users', uid, 'public', 'profile'), {
+    name,
+    joinedAt: joined_at,
+  })
+
+  // Recovery index — readable without auth so recovery works from any device
+  const recovery_hash = await sha256_hex(recovery_raw)
+  await setDoc(doc(remote_db, 'recovery', recovery_hash), {
+    email_local: uid_local,
+    rec_auth_c,
+    rec_auth_iv,
+    rec_wrapped_dk,
+  } satisfies RecoveryIndexDoc)
 
   localStorage.setItem(LS_SALT, salt_hex)
   localStorage.setItem(LS_EMAIL_LOCAL, uid_local)
@@ -153,35 +196,32 @@ export async function sign_in(password: string): Promise<{ data_key: CryptoKey; 
   return { data_key, name }
 }
 
-// ── Recover ───────────────────────────────────────────────────────────────────
+// ── Recover (works from any device via Firestore recovery index) ──────────────
 
 export async function recover(
   recovery_key_input: string,
   new_password: string
 ): Promise<{ recovery_display: string; data_key: CryptoKey; name: string }> {
-  const uid_local   = localStorage.getItem(LS_EMAIL_LOCAL)
-  const rec_dk      = localStorage.getItem(LS_RECOVERY_DK)
-  const rec_auth_c  = localStorage.getItem(LS_RECOVERY_AUTH_C)
-  const rec_auth_iv = localStorage.getItem(LS_RECOVERY_AUTH_IV)
-
-  if (!uid_local || !rec_dk || !rec_auth_c || !rec_auth_iv) {
-    throw new Error('Recovery data not found on this device.')
-  }
-
   const recovery_raw = parse_recovery_key(recovery_key_input)
+  const recovery_hash = await sha256_hex(recovery_raw)
   const { wrapping_key: rec_wk, enc_key: rec_ek } = await recovery_raw_to_keys(recovery_raw)
 
-  const auth_key = (await decrypt_json(rec_auth_c, rec_auth_iv, rec_ek)) as string
-  const data_key = await unwrap_data_key(rec_dk, rec_wk)
+  // Look up recovery data via hash — no auth needed, works from any device
+  const idx_snap = await getDoc(doc(remote_db, 'recovery', recovery_hash))
+  if (!idx_snap.exists()) throw new Error('Recovery key not recognised. Check the key and try again.')
+  const idx = idx_snap.data() as RecoveryIndexDoc
+
+  const auth_key = (await decrypt_json(idx.rec_auth_c, idx.rec_auth_iv, rec_ek)) as string
+  const data_key = await unwrap_data_key(idx.rec_wrapped_dk, rec_wk)
 
   const credential = await signInWithEmailAndPassword(
     remote_auth,
-    synthetic_email(uid_local),
+    synthetic_email(idx.email_local),
     auth_key
   )
   const uid = credential.user.uid
 
-  // Fetch old keyBundle to preserve the encrypted profile
+  // Fetch keyBundle to preserve the encrypted profile
   const old_snap = await getDoc(doc(remote_db, 'users', uid, 'private', 'keyBundle'))
   const old_bundle = old_snap.exists() ? (old_snap.data() as KeyBundle) : null
 
@@ -202,17 +242,27 @@ export async function recover(
     salt: new_salt_hex,
     wrapped_data_key: new_wrapped_dk,
     recovery_wrapped_data_key: new_rec_wrapped_dk,
-    email_local: uid_local,
+    email_local: idx.email_local,
     profile_c:  old_bundle?.profile_c  ?? null,
     profile_iv: old_bundle?.profile_iv ?? null,
   })
 
+  // Rotate recovery index: delete old hash, write new one
+  const new_recovery_hash = await sha256_hex(new_recovery_raw)
+  await deleteDoc(doc(remote_db, 'recovery', recovery_hash))
+  await setDoc(doc(remote_db, 'recovery', new_recovery_hash), {
+    email_local: idx.email_local,
+    rec_auth_c: new_rec_auth_c,
+    rec_auth_iv: new_rec_auth_iv,
+    rec_wrapped_dk: new_rec_wrapped_dk,
+  } satisfies RecoveryIndexDoc)
+
   localStorage.setItem(LS_SALT, new_salt_hex)
+  localStorage.setItem(LS_EMAIL_LOCAL, idx.email_local)
   localStorage.setItem(LS_RECOVERY_DK, new_rec_wrapped_dk)
   localStorage.setItem(LS_RECOVERY_AUTH_C, new_rec_auth_c)
   localStorage.setItem(LS_RECOVERY_AUTH_IV, new_rec_auth_iv)
 
-  // Decrypt name from old profile to pass back to the UI
   let name = ''
   if (old_bundle?.profile_c && old_bundle.profile_iv) {
     const profile = (await decrypt_json(old_bundle.profile_c, old_bundle.profile_iv, data_key)) as { name: string }

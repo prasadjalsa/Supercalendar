@@ -417,6 +417,31 @@ export interface KeyBundle {
   profile_iv?: string
 }
 
+// Stored at recovery/{sha256(recovery_key_bytes)} — readable without auth so
+// recovery works from any device without needing localStorage.
+export interface RecoveryIndexDoc {
+  email_local: string
+  rec_auth_c: string    // AES-GCM ciphertext of auth_key, encrypted with rec_ek
+  rec_auth_iv: string
+  rec_wrapped_dk: string  // AES-KW wrapped data_key, wrapped with rec_wk
+}
+
+// Stored at users/{uid}/public/profile — plaintext, readable by all members.
+export interface MemberPublicProfile {
+  uid: string
+  name: string
+  joinedAt: string   // ISO 8601
+}
+
+// Returned by list_invites() — the code is the Firestore doc ID.
+export interface InviteRecord {
+  code: string
+  createdAt: string
+  used: boolean
+  usedBy: string | null
+  usedByName?: string
+}
+
 export type BackupFile =
   | { version: number; exportedAt: string; appVersion: string; encrypted: false; data: BackupData }
   | { version: number; exportedAt: string; appVersion: string; encrypted: true; c: string; iv: string }

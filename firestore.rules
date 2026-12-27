@@ -28,7 +28,7 @@ service cloud.firestore {
     }
 
     // Invite codes: readable and usable by any authenticated user.
-    // Only allowed users (admin) can create new codes.
+    // Only allowed users can create new codes.
     match /invites/{code} {
       allow read: if request.auth != null;
       allow create: if request.auth != null && isAllowed(request.auth.uid);
@@ -36,6 +36,24 @@ service cloud.firestore {
         && resource.data.used == false
         && request.resource.data.used == true
         && request.resource.data.usedBy == request.auth.uid;
+    }
+
+    // Recovery index: readable without auth so recovery works from any device.
+    // The document ID is SHA-256(recovery_key_bytes) — the hash acts as the access token.
+    // Any authenticated user can create/delete (sign-up and post-recovery rotation).
+    match /recovery/{hash} {
+      allow read: if true;
+      allow create: if request.auth != null;
+      allow delete: if request.auth != null;
+    }
+
+    // Public profile: readable by any allowed member, writable only by the owner.
+    // Intentionally less restrictive than the catch-all below so members can see each other.
+    match /users/{uid}/public/{doc} {
+      allow read: if request.auth != null && isAllowed(request.auth.uid);
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && isAllowed(uid);
     }
 
     // keyBundle: allow owner read/write without allow-list check (bootstrap at sign-up).

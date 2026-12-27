@@ -155,3 +155,10 @@ export async function decrypt_json(c: string, iv: string, key: CryptoKey): Promi
   )
   return JSON.parse(new TextDecoder().decode(plaintext))
 }
+
+// ── Hashing ───────────────────────────────────────────────────────────────────
+
+export async function sha256_hex(data: Uint8Array<ArrayBuffer>): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', data)
+  return bytes_to_hex(new Uint8Array(hash) as Uint8Array<ArrayBuffer>)
+}

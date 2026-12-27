@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { recover, has_local_account } from '../lib/auth'
+import { Link, useNavigate } from 'react-router-dom'
+import { recover } from '../lib/auth'
 import { useAuth } from '../contexts/AuthContext'
 
 export function RecoverPage() {
@@ -13,7 +13,6 @@ export function RecoverPage() {
   const [working, set_working] = useState(false)
 
   if (loading) return null
-  if (!has_local_account()) return <Navigate to="/signup" replace />
 
   async function handle_submit(e: React.FormEvent) {
     e.preventDefault()
@@ -36,6 +35,8 @@ export function RecoverPage() {
       const msg = err instanceof Error ? err.message : 'An unexpected error occurred.'
       if (msg.includes('Invalid recovery key')) {
         set_error('Invalid recovery key format. Check and try again.')
+      } else if (msg.includes('not recognised')) {
+        set_error('Recovery key not recognised. Make sure you entered it correctly.')
       } else {
         set_error(msg)
       }
@@ -47,7 +48,7 @@ export function RecoverPage() {
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Recover access</h1>
       <p className="text-sm text-gray-500 mb-8 text-center max-w-xs">
-        Enter your recovery key and choose a new password.
+        Enter your recovery key and choose a new password. Works from any device.
       </p>
 
       <form onSubmit={handle_submit} className="w-full max-w-sm space-y-4">
