@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { classify_job } from '../lib/notifications'
+import { classify_job } from '../lib/reminder_utils'
 
 const NOW = new Date('2026-06-15T10:00:00.000Z')
 const ms = (h: number) => h * 60 * 60 * 1000

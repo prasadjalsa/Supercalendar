@@ -3,7 +3,8 @@ import { doc, setDoc, getDoc, collection, getDocs, query, where, updateDoc } fro
 import { get_messaging, remote_db } from './firebase'
 import { encrypt_json, decrypt_json } from './crypto'
 import { getSettings } from './settings'
-import type { ReminderJob, ReminderJobAction } from './types'
+import type { ReminderJob } from './types'
+import { classify_job } from './reminder_utils'
 
 const LS_DEVICE_ID = 'sc_device_id'
 const EXPIRY_MS    = 24 * 60 * 60 * 1000  // skip jobs older than 24 h
