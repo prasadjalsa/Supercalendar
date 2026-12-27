@@ -21,10 +21,19 @@ service cloud.firestore {
       allow update: if request.auth != null
         && resource.data.locked == true
         && request.resource.data.locked == true
-        && request.auth.uid in request.resource.data.uids
-        && !(request.auth.uid in resource.data.uids)
-        && request.resource.data.uids.hasAll(resource.data.uids)
-        && request.resource.data.uids.size() == resource.data.uids.size() + 1;
+        && (
+          // Join via invite: add self to the list
+          (request.auth.uid in request.resource.data.uids
+            && !(request.auth.uid in resource.data.uids)
+            && request.resource.data.uids.hasAll(resource.data.uids)
+            && request.resource.data.uids.size() == resource.data.uids.size() + 1)
+          ||
+          // Remove member: requester stays, exactly one other UID removed
+          (request.auth.uid in resource.data.uids
+            && request.auth.uid in request.resource.data.uids
+            && resource.data.uids.hasAll(request.resource.data.uids)
+            && request.resource.data.uids.size() == resource.data.uids.size() - 1)
+        );
     }
 
     // Invite codes: readable and usable by any authenticated user.
@@ -36,10 +45,8 @@ service cloud.firestore {
         && resource.data.used == false
         && request.resource.data.used == true
         && request.resource.data.usedBy == request.auth.uid;
-      // Admin can withdraw (delete) unused invites
-      allow delete: if request.auth != null
-        && isAllowed(request.auth.uid)
-        && resource.data.used == false;
+      // Any allowed user can delete any invite (admin removes used + unused)
+      allow delete: if request.auth != null && isAllowed(request.auth.uid);
     }
 
     // Recovery index: readable without auth so recovery works from any device.

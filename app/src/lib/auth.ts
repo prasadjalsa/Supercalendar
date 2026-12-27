@@ -5,8 +5,8 @@ import {
   updatePassword,
 } from 'firebase/auth'
 import {
-  doc, getDoc, setDoc, deleteDoc, runTransaction, arrayUnion,
-  collection, getDocs, orderBy, query,
+  doc, getDoc, setDoc, deleteDoc, runTransaction, arrayUnion, arrayRemove,
+  collection, getDocs, orderBy, query, where,
 } from 'firebase/firestore'
 import { remote_auth, remote_db } from './firebase'
 import {
@@ -63,6 +63,22 @@ export async function generate_invite(): Promise<string> {
 
 export async function withdraw_invite(code: string): Promise<void> {
   await deleteDoc(doc(remote_db, 'invites', code))
+}
+
+export async function remove_member(uid_to_remove: string): Promise<void> {
+  // Find the invite that was used by this member so we can delete it too
+  const invite_snap = await getDocs(query(
+    collection(remote_db, 'invites'),
+    where('usedBy', '==', uid_to_remove)
+  ))
+
+  const access_ref = doc(remote_db, 'config', 'access')
+  await runTransaction(remote_db, async (tx) => {
+    tx.update(access_ref, { uids: arrayRemove(uid_to_remove) })
+    for (const invite_doc of invite_snap.docs) {
+      tx.delete(invite_doc.ref)
+    }
+  })
 }
 
 export async function list_invites(): Promise<InviteRecord[]> {

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { downloadBackup, importData } from '../lib/backup'
 import {
   sign_out, generate_invite, list_invites, list_members,
-  get_local_name, update_profile_name, withdraw_invite,
+  get_local_name, update_profile_name, withdraw_invite, remove_member,
 } from '../lib/auth'
 import { loadDemoData } from '../lib/demo'
 import { useAuth } from '../contexts/AuthContext'
@@ -27,6 +27,7 @@ export function ProfilePage() {
   const [invites, set_invites] = useState<InviteRecord[] | null>(null)
   const [admin_uid, set_admin_uid] = useState<string>('')
   const [members_loading, set_members_loading] = useState(true)
+  const [removing_uid, set_removing_uid] = useState<string | null>(null)
 
   const [signing_out, set_signing_out] = useState(false)
   const [sign_out_error, set_sign_out_error] = useState('')
@@ -104,6 +105,18 @@ export function ProfilePage() {
       await withdraw_invite(code)
       set_invites(prev => prev ? prev.filter(i => i.code !== code) : prev)
     } catch { /* ignore */ }
+  }
+
+  async function handle_remove_member(member_uid: string) {
+    set_removing_uid(member_uid)
+    try {
+      await remove_member(member_uid)
+      set_members(prev => prev ? prev.filter(m => m.uid !== member_uid) : prev)
+      // Also remove any invites belonging to that member from local state
+      set_invites(prev => prev ? prev.filter(i => i.usedBy !== member_uid) : prev)
+    } catch { /* ignore */ } finally {
+      set_removing_uid(null)
+    }
   }
 
   async function handle_sign_out() {
@@ -226,8 +239,36 @@ export function ProfilePage() {
                         <span className="text-xs text-gray-400">(you)</span>
                       )}
                     </span>
-                    <span className="text-xs text-gray-400">
-                      {new Date(m.joinedAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
+                    <span className="flex items-center gap-3">
+                      <span className="text-xs text-gray-400">
+                        {new Date(m.joinedAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
+                      </span>
+                      {m.uid !== admin_uid && m.uid !== uid && (
+                        removing_uid === m.uid ? (
+                          <span className="flex items-center gap-2">
+                            <span className="text-xs text-gray-500">Remove?</span>
+                            <button
+                              onClick={() => handle_remove_member(m.uid)}
+                              className="text-xs text-red-600 font-medium"
+                            >
+                              Yes
+                            </button>
+                            <button
+                              onClick={() => set_removing_uid(null)}
+                              className="text-xs text-gray-400"
+                            >
+                              No
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => set_removing_uid(m.uid)}
+                            className="text-xs text-red-400 hover:text-red-600"
+                          >
+                            Remove
+                          </button>
+                        )
+                      )}
                     </span>
                   </div>
                 ))}
