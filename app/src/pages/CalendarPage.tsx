@@ -1,26 +1,94 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval,
   startOfWeek, endOfWeek, isSameMonth, isToday, addMonths, subMonths,
 } from 'date-fns'
 import { NotificationPrompt } from '../components/NotificationPrompt'
+import { EventForm } from '../components/EventForm'
+import { schedule_reminder_jobs } from '../lib/notifications'
+import {
+  list_events_for_month, list_events_for_date,
+  get_day_note, save_day_note_text, delete_event_local,
+  EVENT_COLORS, event_subtitle, countdown_label, build_upcoming_reminders,
+} from '../lib/calendar'
+import { db, live } from '../lib/db'
+import { useAuth } from '../contexts/AuthContext'
+import type { CalendarEvent } from '../lib/types'
 
 export function CalendarPage() {
-  const [current, setCurrent] = useState(new Date())
-  const monthStart = startOfMonth(current)
-  const monthEnd = endOfMonth(current)
-  const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 })
-  const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 1 })
-  const days = eachDayOfInterval({ start: gridStart, end: gridEnd })
+  const { uid, data_key } = useAuth()
+
+  const [current,       set_current]       = useState(new Date())
+  const [month_events,  set_month_events]  = useState<CalendarEvent[]>([])
+  const [selected_date, set_selected_date] = useState(format(new Date(), 'yyyy-MM-dd'))
+  const [day_events,    set_day_events]    = useState<CalendarEvent[]>([])
+  const [day_note,      set_day_note]      = useState('')
+  const [note_saving,   set_note_saving]   = useState(false)
+  const [show_form,     set_show_form]     = useState(false)
+  const [editing_event, set_editing_event] = useState<CalendarEvent | null>(null)
+  const [deleting_id,   set_deleting_id]   = useState<string | null>(null)
+
+  const year  = current.getFullYear()
+  const month = current.getMonth() + 1
+
+  const load_month = useCallback(async () => {
+    const events = await list_events_for_month(year, month)
+    set_month_events(events)
+  }, [year, month])
+
+  useEffect(() => { void load_month() }, [load_month])
+
+  useEffect(() => {
+    void list_events_for_date(selected_date).then(set_day_events)
+    void get_day_note(selected_date).then(n => set_day_note(n?.text ?? ''))
+  }, [selected_date, month_events])
+
+  const month_start = startOfMonth(current)
+  const month_end   = endOfMonth(current)
+  const grid_start  = startOfWeek(month_start, { weekStartsOn: 1 })
+  const grid_end    = endOfWeek(month_end,   { weekStartsOn: 1 })
+  const days        = eachDayOfInterval({ start: grid_start, end: grid_end })
+
+  const events_map: Record<string, CalendarEvent[]> = {}
+  for (const ev of month_events) {
+    if (!events_map[ev.date]) events_map[ev.date] = []
+    events_map[ev.date].push(ev)
+  }
+
+  async function handle_event_saved(_event: CalendarEvent) {
+    set_show_form(false)
+    set_editing_event(null)
+    await load_month()
+    if (uid && data_key) {
+      const all_events = await live(db.events).toArray()
+      const reminders = build_upcoming_reminders(all_events, new Date(), 14)
+      void schedule_reminder_jobs(uid, data_key, reminders)
+    }
+  }
+
+  async function handle_delete(id: string) {
+    set_deleting_id(null)
+    await delete_event_local(id)
+    await load_month()
+  }
+
+  async function handle_note_blur() {
+    if (!day_note.trim() && !(await get_day_note(selected_date))) return
+    set_note_saving(true)
+    try { await save_day_note_text(selected_date, day_note) }
+    finally { set_note_saving(false) }
+  }
+
+  const today_str = format(new Date(), 'yyyy-MM-dd')
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full bg-gray-50">
       <NotificationPrompt />
 
       {/* Month header */}
-      <div className="flex items-center justify-between px-4 py-3">
+      <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-gray-100">
         <button
-          onClick={() => setCurrent(subMonths(current, 1))}
+          onClick={() => set_current(subMonths(current, 1))}
           className="p-2 rounded-full hover:bg-gray-100 active:bg-gray-200"
           aria-label="Previous month"
         >
@@ -28,11 +96,11 @@ export function CalendarPage() {
             <path d="M15 18l-6-6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
         </button>
-        <h1 className="text-lg font-semibold text-gray-900">
+        <h1 className="text-base font-semibold text-gray-900">
           {format(current, 'MMMM yyyy')}
         </h1>
         <button
-          onClick={() => setCurrent(addMonths(current, 1))}
+          onClick={() => set_current(addMonths(current, 1))}
           className="p-2 rounded-full hover:bg-gray-100 active:bg-gray-200"
           aria-label="Next month"
         >
@@ -43,34 +111,151 @@ export function CalendarPage() {
       </div>
 
       {/* Day-of-week headers */}
-      <div className="grid grid-cols-7 px-4">
+      <div className="grid grid-cols-7 px-2 bg-white">
         {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
           <div key={d} className="text-center text-xs font-medium text-gray-400 py-1">{d}</div>
         ))}
       </div>
 
-      {/* Date grid */}
-      <div className="grid grid-cols-7 px-4 flex-1">
+      {/* Month grid */}
+      <div className="grid grid-cols-7 px-2 bg-white pb-2">
         {days.map(day => {
-          const outside = !isSameMonth(day, current)
-          const today = isToday(day)
+          const day_str    = format(day, 'yyyy-MM-dd')
+          const outside    = !isSameMonth(day, current)
+          const is_today   = isToday(day)
+          const is_selected = day_str === selected_date
+          const dot_events = events_map[day_str] ?? []
+
           return (
             <button
-              key={day.toISOString()}
-              className={`aspect-square flex flex-col items-center justify-start pt-1.5 rounded-xl text-sm
-                ${outside ? 'opacity-30' : ''}
-                ${today ? 'bg-indigo-600 text-white font-semibold' : 'text-gray-800 hover:bg-gray-100'}
+              key={day_str}
+              onClick={() => set_selected_date(day_str)}
+              className={`flex flex-col items-center pt-1.5 pb-1 rounded-xl mx-0.5 my-0.5 transition-colors
+                ${outside ? 'opacity-25' : ''}
+                ${is_selected && !is_today ? 'bg-indigo-50' : ''}
+                ${!is_selected && !is_today ? 'hover:bg-gray-50 active:bg-gray-100' : ''}
               `}
             >
-              {format(day, 'd')}
+              <span className={`text-sm w-7 h-7 flex items-center justify-center rounded-full
+                ${is_today ? 'bg-indigo-600 text-white font-semibold' : 'text-gray-800'}
+              `}>
+                {format(day, 'd')}
+              </span>
+              {/* Up to 3 event-type dots */}
+              <div className="flex gap-0.5 mt-0.5 h-2 items-center">
+                {dot_events.slice(0, 3).map((ev, i) => (
+                  <span
+                    key={i}
+                    className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: EVENT_COLORS[ev.type] }}
+                  />
+                ))}
+              </div>
             </button>
           )
         })}
       </div>
 
-      <p className="text-center text-xs text-gray-400 pb-4 pt-2">
-        Events and financial dates appear here in Phase 2 and 3.
-      </p>
+      {/* Day detail panel */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="px-4 pt-3 pb-24">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-semibold text-gray-700">
+              {selected_date === today_str
+                ? 'Today'
+                : format(new Date(selected_date + 'T00:00:00'), 'EEE, d MMM yyyy')}
+            </h2>
+            <button
+              onClick={() => { set_editing_event(null); set_show_form(true) }}
+              className="flex items-center gap-1 text-xs font-medium text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-full"
+            >
+              <span className="text-base leading-none">+</span> Add event
+            </button>
+          </div>
+
+          {/* Events */}
+          {day_events.length > 0 ? (
+            <div className="space-y-2 mb-4">
+              {day_events.map(ev => {
+                const yr  = parseInt(selected_date.slice(0, 4))
+                const sub = event_subtitle(ev, yr)
+                const countdown = countdown_label(ev.date, today_str)
+                return (
+                  <div key={ev.id} className="bg-white rounded-xl p-3 shadow-sm border border-gray-100">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-start gap-2 flex-1 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1"
+                          style={{ backgroundColor: EVENT_COLORS[ev.type] }}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-gray-900">{ev.title}</p>
+                          {sub && <p className="text-xs text-gray-500 mt-0.5">{sub}</p>}
+                          {countdown && countdown !== 'Today' && (
+                            <p className="text-xs text-indigo-500 mt-0.5">{countdown}</p>
+                          )}
+                          {ev.giftNotes && (
+                            <p className="text-xs text-amber-600 mt-1 italic">{ev.giftNotes}</p>
+                          )}
+                          {ev.notes && <p className="text-xs text-gray-500 mt-1">{ev.notes}</p>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 ml-2 flex-shrink-0">
+                        <button
+                          onClick={() => { set_editing_event(ev); set_show_form(true) }}
+                          className="text-xs text-gray-400 hover:text-gray-600 p-1"
+                        >
+                          Edit
+                        </button>
+                        {deleting_id === ev.id ? (
+                          <span className="flex items-center gap-1.5">
+                            <span className="text-xs text-gray-500">Delete?</span>
+                            <button onClick={() => handle_delete(ev.id)} className="text-xs text-red-600 font-medium">Yes</button>
+                            <button onClick={() => set_deleting_id(null)} className="text-xs text-gray-400">No</button>
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => set_deleting_id(ev.id)}
+                            className="text-xs text-red-400 hover:text-red-600 p-1"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-gray-400 mb-4">No events on this day.</p>
+          )}
+
+          {/* Day note */}
+          <div>
+            <p className="text-xs font-medium text-gray-500 mb-1">Day note</p>
+            <textarea
+              value={day_note}
+              onChange={e => set_day_note(e.target.value)}
+              onBlur={handle_note_blur}
+              placeholder="Notes for this day…"
+              rows={3}
+              className="w-full text-sm bg-white border border-gray-200 rounded-xl px-3 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            {note_saving && <p className="text-xs text-gray-400 mt-1">Saving…</p>}
+          </div>
+        </div>
+      </div>
+
+      {/* Event form — full-screen modal */}
+      {show_form && (
+        <EventForm
+          initial={editing_event}
+          initial_date={selected_date}
+          onSave={handle_event_saved}
+          onClose={() => { set_show_form(false); set_editing_event(null) }}
+        />
+      )}
     </div>
   )
 }

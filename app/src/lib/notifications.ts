@@ -5,6 +5,7 @@ import { encrypt_json, decrypt_json } from './crypto'
 import { getSettings } from './settings'
 import type { ReminderJob } from './types'
 import { classify_job } from './reminder_utils'
+import type { UpcomingReminder } from './calendar'
 
 const LS_DEVICE_ID = 'sc_device_id'
 
@@ -186,13 +187,6 @@ export function setup_foreground_messaging(
 }
 
 // ── ReminderJob scheduling ────────────────────────────────────────────────────
-
-export interface UpcomingReminder {
-  event_id: string
-  title: string    // event title
-  body: string     // e.g. "John's Birthday in 1 day"
-  fire_at: Date    // when to fire the notification
-}
 
 // Writes ReminderJob documents to Firestore for all upcoming reminders.
 // Called on app open and whenever events/reminders change (Phase 2+).

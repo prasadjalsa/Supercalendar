@@ -1,0 +1,171 @@
+import { db, newRecord, softDelete, live } from './db'
+import type { CalendarEvent, DayNote, EventType } from './types'
+
+// ── Colors ────────────────────────────────────────────────────────────────────
+
+export const EVENT_COLORS: Record<EventType, string> = {
+  birthday:    '#f97316',  // orange
+  anniversary: '#ec4899',  // pink
+  special:     '#8b5cf6',  // violet
+  other:       '#6b7280',  // gray
+}
+
+// ── Leap-year-safe yearly expansion ──────────────────────────────────────────
+
+function is_leap_year(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+}
+
+// Returns the YYYY-MM-DD for a base date expanded to the given year.
+// Handles Feb 29 → Feb 28 on non-leap years.
+export function expand_yearly_to_year(base_date: string, year: number): string {
+  const [, mm, dd] = base_date.split('-').map(Number)
+  if (mm === 2 && dd === 29 && !is_leap_year(year)) {
+    return `${year}-02-28`
+  }
+  return `${year}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`
+}
+
+// ── Event labels ──────────────────────────────────────────────────────────────
+
+function ordinal(n: number): string {
+  if (n >= 11 && n <= 13) return `${n}th`
+  const v = n % 10
+  const sfx = ['th', 'st', 'nd', 'rd']
+  return `${n}${sfx[v] ?? sfx[0]}`
+}
+
+// Returns a subtitle like "Turning 65" or "10th Anniversary" (null if no startYear).
+export function event_subtitle(event: CalendarEvent, year: number): string | null {
+  if (!event.startYear) return null
+  const n = year - event.startYear
+  if (n <= 0) return null
+  if (event.type === 'birthday') return `Turning ${n}`
+  if (event.type === 'anniversary') return `${ordinal(n)} anniversary`
+  return null
+}
+
+// Returns "X days to go" or "Today" for a future/present event (null if past).
+export function countdown_label(date_str: string, today_str: string): string | null {
+  if (date_str === today_str) return 'Today'
+  const diff = Math.round(
+    (new Date(date_str).getTime() - new Date(today_str).getTime()) / 86_400_000,
+  )
+  if (diff > 0) return `${diff} day${diff === 1 ? '' : 's'} to go`
+  return null
+}
+
+// ── Upcoming reminders (pure, no Firebase) ────────────────────────────────────
+
+export interface UpcomingReminder {
+  event_id: string
+  title: string
+  body: string
+  fire_at: Date
+}
+
+export function build_upcoming_reminders(
+  events: CalendarEvent[],
+  today: Date,
+  days_ahead = 14,
+): UpcomingReminder[] {
+  const horizon = new Date(today.getTime() + days_ahead * 86_400_000)
+  const result: UpcomingReminder[] = []
+  const y = today.getFullYear()
+
+  for (const ev of events) {
+    if (ev.reminderOffsets.length === 0) continue
+
+    // For yearly events check two years to catch events near the year boundary.
+    const years = ev.repeat === 'yearly' ? [y, y + 1] : [0]
+
+    for (const year of years) {
+      const date_str = year > 0 ? expand_yearly_to_year(ev.date, year) : ev.date
+      // fireAt uses midnight UTC of the event date as the reference point.
+      const event_midnight = new Date(date_str + 'T00:00:00Z')
+
+      for (const offset_min of ev.reminderOffsets) {
+        const fire_at = new Date(event_midnight.getTime() - offset_min * 60_000)
+        if (fire_at > today && fire_at <= horizon) {
+          const sub = year > 0 ? event_subtitle(ev, year) : null
+          const body = sub ?? `Reminder: ${ev.title}`
+          result.push({ event_id: ev.id, title: ev.title, body, fire_at })
+        }
+      }
+    }
+  }
+
+  return result
+}
+
+// ── Month / date queries ──────────────────────────────────────────────────────
+
+// Returns all events for the given year/month, with yearly events expanded
+// to that year (the .date field is replaced with the expanded YYYY-MM-DD).
+export async function list_events_for_month(
+  year: number,
+  month: number,
+): Promise<CalendarEvent[]> {
+  const prefix = `${year}-${String(month).padStart(2, '0')}`
+  const all = await live(db.events).toArray()
+  const result: CalendarEvent[] = []
+
+  for (const ev of all) {
+    if (ev.repeat === 'yearly') {
+      const expanded = expand_yearly_to_year(ev.date, year)
+      if (expanded.startsWith(prefix)) {
+        result.push({ ...ev, date: expanded })
+      }
+    } else {
+      if (ev.date.startsWith(prefix)) {
+        result.push(ev)
+      }
+    }
+  }
+
+  return result
+}
+
+export async function list_events_for_date(date_str: string): Promise<CalendarEvent[]> {
+  const year  = parseInt(date_str.slice(0, 4))
+  const month = parseInt(date_str.slice(5, 7))
+  const events = await list_events_for_month(year, month)
+  return events.filter(ev => ev.date === date_str)
+}
+
+// ── Day notes ─────────────────────────────────────────────────────────────────
+
+export async function get_day_note(date_str: string): Promise<DayNote | undefined> {
+  return db.dayNotes
+    .where('date').equals(date_str)
+    .filter(r => r.deletedAt === null)
+    .first()
+}
+
+export async function save_day_note_text(date_str: string, text: string): Promise<void> {
+  const existing = await get_day_note(date_str)
+  const now = new Date().toISOString()
+  if (existing) {
+    await db.dayNotes.update(existing.id, { text, updatedAt: now })
+  } else {
+    const note = newRecord<DayNote>({
+      date: date_str,
+      text,
+      checklist: [],
+      mood: null,
+      tags: [],
+      attachments: [],
+    })
+    await db.dayNotes.put(note)
+  }
+}
+
+// ── Event CRUD ────────────────────────────────────────────────────────────────
+
+export async function save_event_local(event: CalendarEvent): Promise<void> {
+  await db.events.put({ ...event, updatedAt: new Date().toISOString() })
+}
+
+export async function delete_event_local(id: string): Promise<void> {
+  await softDelete(db.events, id)
+}
