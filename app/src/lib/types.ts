@@ -140,13 +140,18 @@ export interface FD extends BaseRecord {
   compounding: FdCompounding
   payoutOption: FdPayoutOption
   startDate: string
-  tenureMonths: number
+  // Exactly one of the three tenure fields must be non-null.
+  // tenureDays for FDs the bank quotes in days (e.g. 390).
+  // maturityDate when the bank states the exact end date.
+  tenureMonths: number | null
+  tenureDays: number | null
+  maturityDate: string | null   // YYYY-MM-DD overrides the other two
   tdsRate: string         // e.g. '10' for 10%
   sourceAccountId: string | null
   payoutAccountId: string | null
   autoRenew: boolean
   prematureWithdrawalPenalty: string  // % reduction on rate
-  // maturityDate and maturityAmount are computed
+  // effective maturity date and amounts are computed via finance.ts
 }
 
 export type DebitShiftRule = 'none' | 'prev_working' | 'next_working'
@@ -205,6 +210,7 @@ export interface CardEMI extends BaseRecord {
   sourceTransactionId: string
   principal: string
   interestRate: string    // monthly %
+  rateType: 'flat' | 'reducing'
   processingFee: string
   gst: string
   tenureMonths: number

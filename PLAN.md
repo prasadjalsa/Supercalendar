@@ -123,13 +123,16 @@ schemaVersion: number
   - `currentBalance` is computed, never stored
 - **CreditCard** (extends Account): creditLimit, statementDay, dueDay, minimumDueRule, interestRateMonthly, lateFeeRule, payingAccountId, autoPay, rewardPoints
 - **Loan**: name, lender, principal, interestRate, rateType (`fixed | floating`), tenureMonths, emiAmount, emiDay, startDate, payingAccountId, prepayments[], rateChanges[], emiHolidays[], remainingBalance (computed), endDate (computed)
-- **FD**: name, bank, principal, interestRate, compounding, payoutOption (`monthly | quarterly | at_maturity`), startDate, tenure, maturityDate (computed), maturityAmount (computed), tdsRate, sourceAccountId, payoutAccountId, autoRenew, prematureWithdrawalRule
-- **RD**: name, bank, monthlyInstallment, interestRate, startDate, tenureMonths, debitDay, debitAccountId, debitShiftRule (`none | prev_working | next_working`), installments[] (each has: date, status `scheduled | shifted | paid | missed`, shiftedToDate?, penaltyApplied), maturityDate (computed), maturityAmount (computed)
+- **FD**: name, bank, principal, interestRate (annual %), compounding (`monthly | quarterly | half_yearly | annual | cumulative`), payoutOption (`monthly | quarterly | at_maturity`), startDate, **tenure — exactly one of** {tenureMonths, tenureDays, maturityDate} must be set (supports banks that quote in days or give a fixed end date), tdsRate, sourceAccountId, payoutAccountId, autoRenew, prematureWithdrawalPenalty (% rate reduction)
+  - maturityDate and net maturity amount are computed by `finance.ts`; never stored
+- **RD**: name, bank, monthlyInstallment, interestRate (annual %), startDate, tenureMonths, debitDay, debitAccountId, debitShiftRule (`none | prev_working | next_working`), installments[] (each has: date, status `scheduled | shifted | paid | missed`, shiftedToDate?, penaltyApplied), penaltyRate (% per missed installment), maturityDate (computed), maturityAmount (computed)
   - **Fix**: each installment carries an explicit status so penalty logic knows whether a debit was missed vs. legitimately shifted, and can charge the penalty only on genuine misses.
 - **Investment**: name, type (`sip | mutual_fund | stock | other`), monthlyAmount, sipDay, invested, currentValue, accountId
 - **Insurance**: name, type, provider, premium, frequency, nextDueDate, coverage, policyDocument
-- **CardEMI**: cardId, sourceTransactionId, principal, interestRate, processingFee, gst, tenureMonths, startStatementCloseDate (ISO date — the close date of the first statement that includes installment 1), installmentAmount, status (`active | closed | foreclosed`)
+- **CardEMI**: cardId, sourceTransactionId, principal, interestRate (monthly %), **rateType (`flat | reducing`)**, processingFee, gst, tenureMonths, startStatementCloseDate (ISO date — the close date of the first statement that includes installment 1), installmentAmount, status (`active | closed | foreclosed`)
   - **Fix**: `startStatementCloseDate` replaces the ambiguous `startStatement` identifier. All cycle calculations use this as the anchor date, ensuring consistent results across devices.
+  - `rateType = 'flat'`: interest = P × r_monthly × n, same every month (most Indian banks)
+  - `rateType = 'reducing'`: EMI formula applied with the monthly rate (reducing balance)
 
 ### Money tracking
 
@@ -339,12 +342,20 @@ Salt is derived as `HKDF(username_bytes, "supercal-v1-salt", 16 bytes)` — dete
 - **First-run setup wizard**: walks through accounts with opening balances, credit cards, loans, FDs, RDs, investments and insurance. Skippable and resumable.
 - Profile screen to add, edit and archive: accounts, credit cards, loans, FDs, RDs, investments, insurance
 - Each item has a summary card: loan → remaining balance and EMIs left; FD → maturity date and amount; RD → installments paid and penalty count; card → limit used
-- **Math unit tests (all with decimal.js precision)**:
-  - EMI formula and full amortization schedule
-  - Loan with prepayment, floating rate change, and EMI holiday (moratorium: interest accrues, no payment, schedule extends)
-  - FD maturity for all compounding frequencies (monthly, quarterly, half-yearly, annual, cumulative) and payout types, with TDS deduction
-  - RD maturity (standard formula) and missed-installment penalty (applied only when installment.status === `missed`, not `shifted`)
-  - Premature FD withdrawal (penalty rate applied to actual tenure)
+- **Math unit tests (all with decimal.js precision)** — implemented in `src/lib/finance.ts`, tested in `src/__tests__/finance.test.ts`:
+  - **EMI formula**: `EMI = P × r × (1+r)^n / ((1+r)^n − 1)` where `r = annualRate / 1200`, `n = tenureMonths`
+  - **Full amortization schedule**: each row: `interest = balance × r`, `principal = EMI − interest`, `closing = balance − principal`
+  - **Loan prepayment** (`reduceTenure = true`): `new_n = ceil(−ln(1 − newBalance × r / EMI) / ln(1+r))`; (`reduceTenure = false`): recalculate EMI at same remaining months
+  - **Floating rate change**: find `remaining_balance` at change date, recalculate EMI; tenure stays same
+  - **EMI holiday**: balance grows as `balance × (1+r)^holiday_months`; tenure extends by same amount; EMI unchanged
+  - **FD maturity — cumulative** (`payoutOption = 'at_maturity'`): `monthly: P×(1+r/1200)^(12t)`, `quarterly/cumulative: P×(1+r/400)^(4t)`, `half_yearly: P×(1+r/200)^(2t)`, `annual: P×(1+r/100)^t`; where `t = tenure_years`. Net = gross − gross_interest × tdsRate/100
+  - **FD maturity — tenure variants**: `tenureMonths → t = months/12`, `tenureDays → t = days/365`, `maturityDate → t = daysBetween/365`
+  - **FD — non-cumulative payout** (`payoutOption = 'monthly'` or `'quarterly'`): `gross_per_payout = P × r / (100 × periods_per_year)`; net = gross × (1 − tdsRate/100); at maturity: principal P returned (not interest)
+  - **FD premature withdrawal**: `effective_rate = max(0, interestRate − penaltyRate)`; apply cumulative formula with effective rate and actual elapsed tenure
+  - **RD maturity (Indian bank quarterly compounding)**: `q = (1 + r/400)^(1/3)`; ideal: `R × q × (q^n − 1) / (q − 1)`; actual: sum `R × q^(n−k+1)` for each non-missed installment k; deduct `n_missed × R × penaltyRate/100`
+  - **CardEMI flat rate**: `installment = (P + fee + gst + P × r_monthly × n) / n`
+  - **CardEMI reducing balance**: standard EMI formula using monthly rate; `outstanding_principal` after k payments = loan amortization remaining balance
+  - **Statement cycle**: if `purchase_day ≤ statementDay` → close in same month, else next month; clamp to last day of month if needed; `due = close + dueDay days`; CardEMI installment N → `close_date = startStatementCloseDate + (N−1) months`
 - Financial dates on the calendar (computed, never stored): RD debits, loan EMIs, card EMIs, card statement and due dates, FD/RD maturity dates, insurance premiums, SIP dates, bill due dates
 - Each financial date shows: icon, color, name, amount, account affected; tap for details; status `expected / paid / missed`; mark as paid directly from the calendar
 - "Finance" layer toggle on the calendar; reminders default to 2 days before and on the day
@@ -378,7 +389,7 @@ Salt is derived as `HKDF(username_bytes, "supercal-v1-salt", 16 bytes)` — dete
 - Paying a card bill = transfer from `payingAccountId` to the card account
 - Reward points tracker (manual entry)
 - Alert before due date: exact amount due, which account it comes from
-- **Unit tests**: statement cycle assignment, interest on rollover, late fee trigger, EMI schedule with processing fee and GST, foreclosure calculation
+- **Unit tests**: flat-rate EMI installment, reducing-balance EMI installment, flat-rate outstanding principal after k payments, statement cycle (purchase before close, purchase after close, month-end clamping for Feb/short months), `card_emi_close_date` for installment N, late fee trigger, interest on rollover, foreclosure calculation
 
 ---
 
@@ -387,14 +398,21 @@ Salt is derived as `HKDF(username_bytes, "supercal-v1-salt", 16 bytes)` — dete
 - Next 12 months per account: opening balance, projected inflows, projected outflows, closing balance, **minimum balance required** to cover all debits on each day within the month
 - Day-level view within any month to catch short dips even if the month end is positive
 - Outflows projected: card statements (with EMIs and rollovers), loan EMIs, RD debits, bills, subscriptions, insurance premiums, SIPs, recurring expense transactions
-- Inflows projected: income sources, FD interest payouts, FD/RD maturity payouts
+- Inflows projected: income sources, FD/RD maturity payouts, non-cumulative FD periodic interest payouts
+- **FD forecast rules**:
+  - Cumulative FD: one inflow of `net_maturity` on `fd_maturity_date()` if maturity falls within the 12-month window; `autoRenew = true` does not suppress the inflow — the user manually decides whether to reinvest
+  - Non-cumulative FD: recurring inflow of `net_per_payout` on each payout date in the window; plus a separate inflow of principal P on the maturity date if it falls in the window
+  - Premature withdrawal (what-if mode only): one-off inflow of the premature net amount
+- **RD forecast rules**:
+  - Monthly outflow of `monthlyInstallment` on `debitDay` for each future month the RD is running (skips already-missed installments)
+  - One inflow of `rd_net_maturity()` on the maturity date if it falls in the window; maturity is recomputed live from the current `installments[]` state so missed installments reduce the projected amount automatically
 - Variable income: `safeEstimateAmount` computed at forecast time as the minimum of actual income recorded in the last 6 months for that source (override per source)
 - Variable spend: estimated per category from the last 3–6 months' average; override per category
 - Yearly and irregular expenses spread as sinking funds: show the monthly set-aside amount and the full expense in its due month
 - Shortfall warnings: amount needed, date of shortfall, which account
 - What-if mode: simulate a hypothetical purchase, new EMI, new loan, prepayment or income change without saving
 - Forecast items appear on the calendar styled as "expected" (dashed border), distinct from actual transactions
-- **Unit tests**: 12-month totals match sum of individual items; edge cases (Feb 28/29, day-31 months, overlapping EMI and bill on same day)
+- **Unit tests**: 12-month totals match sum of individual items; FD cumulative maturity inflow on correct date; FD non-cumulative payout dates and amounts; FD principal-at-maturity for non-cumulative; RD 12 monthly outflows + 1 maturity inflow; RD maturity reduced when installments missed; edge cases (Feb 28/29, day-31 months, overlapping EMI and bill on same day)
 
 ---
 
