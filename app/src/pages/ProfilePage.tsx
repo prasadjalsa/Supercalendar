@@ -203,7 +203,6 @@ export function ProfilePage() {
                 </div>
               )}
             </>
-          )
         )}
       </Section>
 
