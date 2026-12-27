@@ -1,11 +1,12 @@
 import { db } from './db'
 import { getSettings, markBackupDone } from './settings'
-import type { BackupFile } from './types'
+import { encrypt_json, decrypt_json } from './crypto'
+import type { BackupFile, BackupData } from './types'
 
 const BACKUP_VERSION = 1
 const APP_VERSION = '0.1.0'
 
-export async function exportData(): Promise<BackupFile> {
+async function collect_data(): Promise<BackupData> {
   const [
     events, dayNotes, tasks, taskLogs, categories,
     accounts, loans, fds, rds, investments, insurances, cardEmis,
@@ -37,30 +38,44 @@ export async function exportData(): Promise<BackupFile> {
     db.importRules.toArray(),
     getSettings(),
   ])
+  return {
+    events, dayNotes, tasks, taskLogs, categories,
+    accounts, loans, fds, rds, investments, insurances, cardEmis,
+    transactions, recurringTransactions, incomeSources, bills, subscriptions,
+    yearlyExpenses, budgets, goals, splitEntries, importRules,
+    settings,
+  }
+}
 
+export async function exportData(): Promise<BackupFile> {
+  const data = await collect_data()
   return {
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     appVersion: APP_VERSION,
     encrypted: false,
-    data: {
-      events, dayNotes, tasks, taskLogs, categories,
-      accounts, loans, fds, rds, investments, insurances, cardEmis,
-      transactions, recurringTransactions, incomeSources, bills, subscriptions,
-      yearlyExpenses, budgets, goals, splitEntries, importRules,
-      settings,
-    },
+    data,
   }
 }
 
-export async function downloadBackup(): Promise<void> {
-  const backup = await exportData()
-  const json = JSON.stringify(backup, null, 2)
+export async function downloadBackup(data_key?: CryptoKey): Promise<void> {
+  const data = await collect_data()
+  const now = new Date().toISOString()
+
+  let file: BackupFile
+  if (data_key) {
+    const { c, iv } = await encrypt_json(data, data_key)
+    file = { version: BACKUP_VERSION, exportedAt: now, appVersion: APP_VERSION, encrypted: true, c, iv }
+  } else {
+    file = { version: BACKUP_VERSION, exportedAt: now, appVersion: APP_VERSION, encrypted: false, data }
+  }
+
+  const json = JSON.stringify(file, null, 2)
   const blob = new Blob([json], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `supercalendar-backup-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = `supercalendar-backup-${now.slice(0, 10)}.json`
   a.click()
   URL.revokeObjectURL(url)
   await markBackupDone()
@@ -78,7 +93,10 @@ export function validateBackup(raw: unknown): { valid: boolean; error?: string }
     return { valid: false, error: `Unknown backup version ${b.version}. Expected ${BACKUP_VERSION}.` }
   }
   if (b.encrypted === true) {
-    return { valid: false, error: 'This backup is encrypted. Restore with your Recovery Key (available in Phase 1B).' }
+    if (typeof b.c !== 'string' || typeof b.iv !== 'string') {
+      return { valid: false, error: 'Encrypted backup is missing ciphertext fields.' }
+    }
+    return { valid: true }
   }
   if (typeof b.data !== 'object' || b.data === null) {
     return { valid: false, error: 'Missing data field.' }
@@ -86,7 +104,10 @@ export function validateBackup(raw: unknown): { valid: boolean; error?: string }
   return { valid: true }
 }
 
-export async function importData(file: File): Promise<{ success: boolean; error?: string }> {
+export async function importData(
+  file: File,
+  data_key?: CryptoKey
+): Promise<{ success: boolean; error?: string }> {
   let raw: unknown
   try {
     raw = JSON.parse(await file.text())
@@ -98,7 +119,20 @@ export async function importData(file: File): Promise<{ success: boolean; error?
   if (!check.valid) return { success: false, error: check.error }
 
   const backup = raw as BackupFile
-  const { data } = backup
+  let data: BackupData
+
+  if (backup.encrypted) {
+    if (!data_key) {
+      return { success: false, error: 'This backup is encrypted. Sign in first to import it.' }
+    }
+    try {
+      data = (await decrypt_json(backup.c, backup.iv, data_key)) as BackupData
+    } catch {
+      return { success: false, error: 'Failed to decrypt backup. Wrong key?' }
+    }
+  } else {
+    data = backup.data
+  }
 
   try {
     await db.transaction('rw', [

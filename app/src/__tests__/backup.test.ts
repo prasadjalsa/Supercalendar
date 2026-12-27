@@ -31,8 +31,20 @@ describe('validateBackup', () => {
     expect(validateBackup({ version: 99, data: {} }).valid).toBe(false)
   })
 
-  it('rejects encrypted backups', () => {
+  it('rejects encrypted backup without ciphertext fields', () => {
     expect(validateBackup({ version: 1, encrypted: true, data: {} }).valid).toBe(false)
+  })
+
+  it('accepts a valid encrypted backup with c and iv', () => {
+    const backup = {
+      version: 1,
+      encrypted: true,
+      exportedAt: new Date().toISOString(),
+      appVersion: '0.1.0',
+      c: 'someciphertext',
+      iv: 'someiv',
+    }
+    expect(validateBackup(backup).valid).toBe(true)
   })
 
   it('rejects missing data', () => {

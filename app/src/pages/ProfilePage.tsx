@@ -1,23 +1,59 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { downloadBackup } from '../lib/backup'
+import { downloadBackup, importData } from '../lib/backup'
+import { sign_out } from '../lib/auth'
 import { loadDemoData } from '../lib/demo'
+import { useAuth } from '../contexts/AuthContext'
 
 export function ProfilePage() {
-  const [demoLoading, setDemoLoading] = useState(false)
-  const [demoMsg, setDemoMsg] = useState('')
+  const { data_key } = useAuth()
 
-  async function handleDemo() {
-    setDemoLoading(true)
-    setDemoMsg('')
+  const [signing_out, set_signing_out] = useState(false)
+  const [sign_out_error, set_sign_out_error] = useState('')
+
+  const [demo_loading, set_demo_loading] = useState(false)
+  const [demo_msg, set_demo_msg] = useState('')
+
+  const file_input_ref = useRef<HTMLInputElement>(null)
+  const [import_loading, set_import_loading] = useState(false)
+  const [import_msg, set_import_msg] = useState('')
+
+  async function handle_sign_out() {
+    set_signing_out(true)
+    set_sign_out_error('')
+    try {
+      await sign_out()
+    } catch (err) {
+      set_sign_out_error(err instanceof Error ? err.message : 'Sign out failed.')
+      set_signing_out(false)
+    }
+  }
+
+  async function handle_import(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    set_import_loading(true)
+    set_import_msg('')
+    try {
+      const result = await importData(file, data_key ?? undefined)
+      set_import_msg(result.success ? 'Backup imported successfully.' : (result.error ?? 'Import failed.'))
+    } finally {
+      set_import_loading(false)
+      if (file_input_ref.current) file_input_ref.current.value = ''
+    }
+  }
+
+  async function handle_demo() {
+    set_demo_loading(true)
+    set_demo_msg('')
     try {
       await loadDemoData()
-      setDemoMsg('Demo data loaded! Browse the app to see it.')
+      set_demo_msg('Demo data loaded! Browse the app to see it.')
     } catch (e) {
-      setDemoMsg('Error loading demo data.')
+      set_demo_msg('Error loading demo data.')
       console.error(e)
     } finally {
-      setDemoLoading(false)
+      set_demo_loading(false)
     }
   }
 
@@ -26,7 +62,14 @@ export function ProfilePage() {
       <h1 className="text-xl font-semibold text-gray-900">Profile</h1>
 
       <Section title="Account">
-        <p className="text-sm text-gray-500">Login and sync built in Phase 1B.</p>
+        <button
+          onClick={handle_sign_out}
+          disabled={signing_out}
+          className="w-full text-left text-sm text-red-600 py-2 disabled:opacity-50"
+        >
+          {signing_out ? 'Signing out…' : 'Sign out'}
+        </button>
+        {sign_out_error && <p className="text-xs text-red-500 mt-1">{sign_out_error}</p>}
       </Section>
 
       <Section title="Finance profile">
@@ -35,11 +78,26 @@ export function ProfilePage() {
 
       <Section title="Data">
         <button
-          onClick={() => downloadBackup()}
-          className="w-full text-left text-sm text-gray-700 py-2 border-b border-gray-100 last:border-0"
+          onClick={() => downloadBackup(data_key ?? undefined)}
+          className="w-full text-left text-sm text-gray-700 py-2 border-b border-gray-100"
         >
-          Export backup (JSON)
+          Export backup (encrypted JSON)
         </button>
+        <button
+          onClick={() => file_input_ref.current?.click()}
+          disabled={import_loading}
+          className="w-full text-left text-sm text-gray-700 py-2 border-b border-gray-100 disabled:opacity-50"
+        >
+          {import_loading ? 'Importing…' : 'Import backup'}
+        </button>
+        <input
+          ref={file_input_ref}
+          type="file"
+          accept=".json"
+          className="hidden"
+          onChange={handle_import}
+        />
+        {import_msg && <p className="text-xs text-gray-500 mt-1">{import_msg}</p>}
         <Link
           to="/profile/settings"
           className="block text-sm text-gray-700 py-2 border-b border-gray-100"
@@ -56,13 +114,13 @@ export function ProfilePage() {
 
       <Section title="Demo">
         <button
-          onClick={handleDemo}
-          disabled={demoLoading}
+          onClick={handle_demo}
+          disabled={demo_loading}
           className="w-full text-sm font-medium text-indigo-600 py-2 disabled:opacity-50"
         >
-          {demoLoading ? 'Loading…' : 'Load demo data'}
+          {demo_loading ? 'Loading…' : 'Load demo data'}
         </button>
-        {demoMsg && <p className="text-xs text-gray-500 mt-1">{demoMsg}</p>}
+        {demo_msg && <p className="text-xs text-gray-500 mt-1">{demo_msg}</p>}
       </Section>
     </div>
   )

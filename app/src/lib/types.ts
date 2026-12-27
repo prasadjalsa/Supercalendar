@@ -408,10 +408,13 @@ export interface BackupData {
   settings: AppSettings
 }
 
-export interface BackupFile {
-  version: number
-  exportedAt: string
-  appVersion: string
-  encrypted: false          // Phase 0: unencrypted. Phase 1B adds encrypted: true variant.
-  data: BackupData
+export interface KeyBundle {
+  salt: string                        // hex
+  wrapped_data_key: string            // b64
+  recovery_wrapped_data_key: string   // b64
+  email_local: string
 }
+
+export type BackupFile =
+  | { version: number; exportedAt: string; appVersion: string; encrypted: false; data: BackupData }
+  | { version: number; exportedAt: string; appVersion: string; encrypted: true; c: string; iv: string }
