@@ -106,7 +106,7 @@ export async function loadDemoData(): Promise<void> {
     name: 'SBI Fixed Deposit', bank: 'State Bank of India',
     principal: '100000', interestRate: '7.0',
     compounding: 'quarterly', payoutOption: 'at_maturity',
-    startDate: pastDate(90), tenureMonths: 12,
+    startDate: pastDate(90), tenureMonths: 12, tenureDays: null, maturityDate: null,
     tdsRate: '10', sourceAccountId: icici_savings.id,
     payoutAccountId: icici_savings.id,
     autoRenew: false, prematureWithdrawalPenalty: '1.0',

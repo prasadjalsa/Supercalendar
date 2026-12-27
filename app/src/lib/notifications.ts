@@ -7,7 +7,6 @@ import type { ReminderJob } from './types'
 import { classify_job } from './reminder_utils'
 
 const LS_DEVICE_ID = 'sc_device_id'
-const EXPIRY_MS    = 24 * 60 * 60 * 1000  // skip jobs older than 24 h
 
 // ── Device helpers ────────────────────────────────────────────────────────────
 
@@ -95,20 +94,6 @@ export async function touch_device(uid: string): Promise<void> {
       { lastActive: new Date().toISOString() }
     )
   } catch { /* device doc may not exist yet */ }
-}
-
-// ── Job classification — pure, testable ──────────────────────────────────────
-
-// Classifies a single reminder job without touching Firebase.
-export function classify_job(
-  job: Pick<ReminderJob, 'fireAt' | 'sentAt'>,
-  now: Date
-): ReminderJobAction {
-  if (job.sentAt !== null) return 'skip_sent'
-  const fire = new Date(job.fireAt)
-  if (fire > now) return 'skip_future'
-  if (now.getTime() - fire.getTime() > EXPIRY_MS) return 'skip_expired'
-  return 'send'
 }
 
 // ── In-app reminder check ─────────────────────────────────────────────────────

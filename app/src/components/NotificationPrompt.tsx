@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { requestNotificationPermission } from '../lib/notifications'
+import { request_notification_permission } from '../lib/notifications'
 
 export function NotificationPrompt() {
   const [dismissed, setDismissed] = useState(false)
@@ -9,7 +9,7 @@ export function NotificationPrompt() {
   if (Notification.permission !== 'default') return null
 
   async function handleAllow() {
-    await requestNotificationPermission()
+    await request_notification_permission()
     setDismissed(true)
   }
 
