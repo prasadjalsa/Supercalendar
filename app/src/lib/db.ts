@@ -74,7 +74,7 @@ export const db = new AppDB()
 
 // ── Soft-delete helpers ───────────────────────────────────────────────────────
 
-export function newRecord<T extends { id?: string; createdAt?: string; updatedAt?: string; deletedAt?: null; schemaVersion?: number }>(
+export function newRecord<T extends { id?: string; createdAt?: string; updatedAt?: string; deletedAt?: string | null; schemaVersion?: number }>(
   fields: Omit<T, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'schemaVersion'>
 ): T {
   const now = new Date().toISOString()
