@@ -14,6 +14,8 @@ import { RecoverPage } from './pages/RecoverPage'
 import { useAuth } from './contexts/AuthContext'
 import { has_local_account } from './lib/auth'
 import { useOutboxSync } from './hooks/useOutboxSync'
+import { useNotifications } from './hooks/useNotifications'
+import { IosInstallPrompt } from './components/IosInstallPrompt'
 
 export default function App() {
   return (
@@ -32,6 +34,7 @@ export default function App() {
 function ProtectedApp() {
   const { uid, data_key, loading } = useAuth()
   useOutboxSync()
+  useNotifications()
 
   if (loading) {
     return (
@@ -59,6 +62,7 @@ function ProtectedApp() {
         </Routes>
       </main>
       <BottomNav />
+      <IosInstallPrompt />
     </div>
   )
 }

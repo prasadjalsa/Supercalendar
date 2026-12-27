@@ -14,8 +14,14 @@ export function fd_maturity_date(fd: FD): string {
   return addMonths(start, fd.tenureMonths!).toISOString().slice(0, 10)
 }
 
-// Returns tenure in fractional years (used in compound interest formulas).
+// Returns tenure in fractional years for compound-interest exponent.
+// When tenureMonths is set, use it directly (bank counts quarters by months,
+// not days) to avoid leap-year distortion.  Only fall back to days when
+// tenure is expressed as a day count or as a fixed maturity date.
 export function fd_tenure_years(fd: FD): Decimal {
+  if (fd.tenureMonths != null) {
+    return new Decimal(fd.tenureMonths).div(12)
+  }
   const start = new Date(fd.startDate)
   const end = new Date(fd_maturity_date(fd))
   const days = differenceInDays(end, start)
@@ -323,22 +329,30 @@ export function card_emi_outstanding_principal(emi: CardEMI, paid_count: number)
 // Returns the ISO date string of the statement close date that a purchase falls into.
 export function statement_close_date(purchase_date: string, statement_day: number): string {
   const d = new Date(purchase_date)
-  const day = d.getDate()
+  const day        = d.getUTCDate()
+  const year       = d.getUTCFullYear()
+  const month      = d.getUTCMonth()  // 0-based
 
-  let close: Date
+  let close_year: number
+  let close_month: number  // 0-based
+
   if (day <= statement_day) {
-    close = new Date(d.getFullYear(), d.getMonth(), statement_day)
+    close_year  = year
+    close_month = month
   } else {
-    close = new Date(d.getFullYear(), d.getMonth() + 1, statement_day)
+    // Advance one month, handling December → January
+    close_month = (month + 1) % 12
+    close_year  = month === 11 ? year + 1 : year
   }
 
-  // Clamp to last day of month if statementDay > days in that month
-  const max_day = getDaysInMonth(close)
-  if (statement_day > max_day) {
-    close = new Date(close.getFullYear(), close.getMonth(), max_day)
-  }
+  // Clamp statement_day to the actual number of days in the target month
+  // (do this BEFORE constructing the Date to avoid JS date overflow).
+  const days_in_month = getDaysInMonth(new Date(close_year, close_month, 1))
+  const actual_day    = Math.min(statement_day, days_in_month)
 
-  return close.toISOString().slice(0, 10)
+  const mm  = String(close_month + 1).padStart(2, '0')
+  const dd  = String(actual_day).padStart(2, '0')
+  return `${close_year}-${mm}-${dd}`
 }
 
 // Returns the due date given a statement close date and dueDay (days after close).

@@ -9,10 +9,10 @@
     },
     {
       "collectionGroup": "reminderJobs",
-      "queryScope": "COLLECTION",
+      "queryScope": "COLLECTION_GROUP",
       "fields": [
-        { "fieldPath": "fireAt",  "order": "ASCENDING" },
-        { "fieldPath": "sentAt",  "order": "ASCENDING" }
+        { "fieldPath": "sentAt",  "order": "ASCENDING" },
+        { "fieldPath": "fireAt",  "order": "ASCENDING" }
       ]
     }
   ],

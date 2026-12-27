@@ -97,7 +97,8 @@ describe('fd_maturity_date', () => {
 
   it('uses tenureDays when set', () => {
     const fd = base_fd({ tenureMonths: null, tenureDays: 390 })
-    expect(fd_maturity_date(fd)).toBe('2025-01-26')
+    // 2024 is a leap year (366 days) → Jan 1 + 390 days = Jan 25, 2025
+    expect(fd_maturity_date(fd)).toBe('2025-01-25')
   })
 
   it('uses maturityDate when set (overrides tenure)', () => {

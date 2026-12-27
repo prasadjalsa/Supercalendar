@@ -1,12 +1,22 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getSettings, saveSettings } from '../lib/settings'
+import {
+  notification_permission,
+  request_notification_permission,
+  register_fcm_device,
+  get_or_create_device_id,
+} from '../lib/notifications'
+import { useAuth } from '../contexts/AuthContext'
 import type { AppSettings } from '../lib/types'
 
 export function SettingsPage() {
   const navigate = useNavigate()
+  const { uid } = useAuth()
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [saved, setSaved] = useState(false)
+  const [perm, setPerm] = useState<NotificationPermission>(notification_permission())
+  const [requesting, setRequesting] = useState(false)
 
   useEffect(() => {
     getSettings().then(setSettings)
@@ -15,11 +25,22 @@ export function SettingsPage() {
   if (!settings) return <div className="p-4 text-sm text-gray-500">Loading…</div>
 
   async function handleChange(patch: Partial<AppSettings>) {
-    const updated = { ...settings!, ...patch }
-    setSettings(updated)
+    setSettings(s => s ? { ...s, ...patch } : s)
     await saveSettings(patch)
     setSaved(true)
     setTimeout(() => setSaved(false), 1500)
+  }
+
+  async function handle_enable_notifications() {
+    setRequesting(true)
+    const result = await request_notification_permission()
+    setPerm(result)
+    if (result === 'granted' && uid) {
+      await register_fcm_device(uid)
+      await saveSettings({ notificationsEnabled: true })
+      setSettings(s => s ? { ...s, notificationsEnabled: true } : s)
+    }
+    setRequesting(false)
   }
 
   return (
@@ -62,16 +83,6 @@ export function SettingsPage() {
         />
       </Field>
 
-      <Field label="Quiet hours">
-        <div className="flex items-center gap-2">
-          <input type="time" className="input flex-1" value={settings.quietHoursStart}
-            onChange={e => handleChange({ quietHoursStart: e.target.value })} />
-          <span className="text-gray-400 text-sm">to</span>
-          <input type="time" className="input flex-1" value={settings.quietHoursEnd}
-            onChange={e => handleChange({ quietHoursEnd: e.target.value })} />
-        </div>
-      </Field>
-
       <Field label="Backup reminder every N days">
         <input
           type="number" min={1} max={30} className="input"
@@ -79,6 +90,63 @@ export function SettingsPage() {
           onChange={e => handleChange({ backupReminderDays: Number(e.target.value) })}
         />
       </Field>
+
+      {/* ── Push notifications ─────────────────────────────────────── */}
+      <div className="bg-white rounded-xl border border-gray-100 p-3 space-y-2">
+        <label className="text-xs font-medium text-gray-500">Push notifications</label>
+
+        {perm === 'granted' && (
+          <div className="flex items-center gap-2 text-sm text-green-700">
+            <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+            </svg>
+            Enabled — device ID: {get_or_create_device_id().slice(0, 8)}…
+          </div>
+        )}
+
+        {perm === 'denied' && (
+          <p className="text-sm text-red-600">
+            Notifications are blocked in your browser settings. Enable them there to allow reminders.
+          </p>
+        )}
+
+        {perm === 'default' && (
+          <button
+            onClick={() => void handle_enable_notifications()}
+            disabled={requesting}
+            className="w-full py-2 px-4 bg-indigo-600 text-white rounded-lg text-sm font-medium disabled:opacity-50"
+          >
+            {requesting ? 'Requesting…' : 'Enable notifications'}
+          </button>
+        )}
+
+        {perm === 'granted' && (
+          <>
+            <Field label="Quiet hours">
+              <div className="flex items-center gap-2 mt-1">
+                <label className="flex items-center gap-2 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={settings.quietHoursEnabled}
+                    onChange={e => handleChange({ quietHoursEnabled: e.target.checked })}
+                    className="accent-indigo-600"
+                  />
+                  Silence reminders during
+                </label>
+              </div>
+              {settings.quietHoursEnabled && (
+                <div className="flex items-center gap-2 mt-1">
+                  <input type="time" className="input flex-1" value={settings.quietHoursStart}
+                    onChange={e => handleChange({ quietHoursStart: e.target.value })} />
+                  <span className="text-gray-400 text-sm">to</span>
+                  <input type="time" className="input flex-1" value={settings.quietHoursEnd}
+                    onChange={e => handleChange({ quietHoursEnd: e.target.value })} />
+                </div>
+              )}
+            </Field>
+          </>
+        )}
+      </div>
     </div>
   )
 }

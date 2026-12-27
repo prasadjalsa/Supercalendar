@@ -342,7 +342,29 @@ export interface AppSettings {
   defaultReminderOffsets: number[]  // minutes before event
 }
 
-// ── Outbox (Phase 1C sync) ────────────────────────────────────────────────────
+// ── Notifications / devices ───────────────────────────────────────────────────
+
+// Stored at users/{uid}/devices/{deviceId} in Firestore.
+// deviceId is a UUID kept in localStorage (sc_device_id).
+export interface DeviceInfo {
+  name: string              // e.g. "Chrome on iPhone"
+  lastActive: string        // ISO 8601
+  revoked: boolean
+  fcmToken: string | null
+  fcmTokenUpdatedAt: string | null
+}
+
+// Stored at users/{uid}/reminderJobs/{jobId} in Firestore.
+// fireAt is plaintext so the GitHub Actions cron can query without decrypting.
+export interface ReminderJob {
+  id: string
+  fireAt: string            // plaintext ISO 8601 — intentional (cron query)
+  sentAt: string | null
+  iv: string                // AES-GCM IV for ciphertext
+  ciphertext: string        // encrypted { title: string; body: string; eventId: string }
+}
+
+export type ReminderJobAction = 'send' | 'skip_future' | 'skip_sent' | 'skip_expired'
 
 export type OutboxOperation = 'upsert' | 'delete'
 
