@@ -3,19 +3,27 @@ import { Link, useNavigate } from 'react-router-dom'
 import { recover } from '../lib/auth'
 import { useAuth } from '../contexts/AuthContext'
 
+const USERNAME_RE = /^[a-z0-9_]{3,20}$/
+
 export function RecoverPage() {
   const navigate = useNavigate()
   const { loading, set_data_key, set_display_name } = useAuth()
+
+  const [username,     set_username]     = useState('')
   const [recovery_key, set_recovery_key] = useState('')
   const [new_password, set_new_password] = useState('')
-  const [confirm, set_confirm] = useState('')
-  const [error, set_error] = useState('')
-  const [working, set_working] = useState(false)
+  const [confirm,      set_confirm]      = useState('')
+  const [error,        set_error]        = useState('')
+  const [working,      set_working]      = useState(false)
 
   if (loading) return null
 
   async function handle_submit(e: React.FormEvent) {
     e.preventDefault()
+    if (!USERNAME_RE.test(username)) {
+      set_error('Username must be 3–20 characters: lowercase letters, numbers, or underscores.')
+      return
+    }
     if (new_password.length < 8) {
       set_error('New password must be at least 8 characters.')
       return
@@ -27,7 +35,7 @@ export function RecoverPage() {
     set_working(true)
     set_error('')
     try {
-      const result = await recover(recovery_key, new_password)
+      const result = await recover(username, recovery_key, new_password)
       set_data_key(result.data_key)
       set_display_name(result.name)
       navigate('/recovery-key', { state: { recovery_display: result.recovery_display }, replace: true })
@@ -48,10 +56,25 @@ export function RecoverPage() {
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Recover access</h1>
       <p className="text-sm text-gray-500 mb-8 text-center max-w-xs">
-        Enter your recovery key and choose a new password. Works from any device.
+        Enter your username, recovery key, and choose a new password. Works from any device.
       </p>
 
       <form onSubmit={handle_submit} className="w-full max-w-sm space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
+          <input
+            type="text"
+            value={username}
+            onChange={e => set_username(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="Your username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+          />
+        </div>
+
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Recovery key</label>
           <input

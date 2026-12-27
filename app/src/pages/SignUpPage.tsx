@@ -1,20 +1,23 @@
 import { useState, useEffect } from 'react'
 import { Navigate, Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { sign_up, has_local_account, check_app_claimed } from '../lib/auth'
+import { sign_up, check_app_claimed } from '../lib/auth'
 import { useAuth } from '../contexts/AuthContext'
+
+const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 
 export function SignUpPage() {
   const navigate = useNavigate()
   const [search_params] = useSearchParams()
   const { uid, data_key, loading, set_data_key, set_display_name } = useAuth()
 
-  const [name, set_name] = useState('')
-  const [password, set_password] = useState('')
-  const [confirm, set_confirm] = useState('')
-  const [invite_code, set_invite_code] = useState(search_params.get('invite') ?? '')
-  const [claimed, set_claimed] = useState<boolean | null>(null)
-  const [error, set_error] = useState('')
-  const [working, set_working] = useState(false)
+  const [username,     set_username]     = useState('')
+  const [name,         set_name]         = useState('')
+  const [password,     set_password]     = useState('')
+  const [confirm,      set_confirm]      = useState('')
+  const [invite_code,  set_invite_code]  = useState(search_params.get('invite') ?? '')
+  const [claimed,      set_claimed]      = useState<boolean | null>(null)
+  const [error,        set_error]        = useState('')
+  const [working,      set_working]      = useState(false)
 
   useEffect(() => {
     check_app_claimed().then(set_claimed).catch(() => set_claimed(false))
@@ -22,10 +25,13 @@ export function SignUpPage() {
 
   if (loading) return null
   if (uid && data_key) return <Navigate to="/" replace />
-  if (has_local_account()) return <Navigate to="/signin" replace />
 
   async function handle_submit(e: React.FormEvent) {
     e.preventDefault()
+    if (!USERNAME_RE.test(username)) {
+      set_error('Username must be 3–20 characters: lowercase letters, numbers, or underscores.')
+      return
+    }
     if (name.trim().length < 2) {
       set_error('Name must be at least 2 characters.')
       return
@@ -41,16 +47,18 @@ export function SignUpPage() {
     set_working(true)
     set_error('')
     try {
-      const result = await sign_up(password, name.trim(), invite_code || undefined)
+      const result = await sign_up(username, password, name.trim(), invite_code || undefined)
       set_data_key(result.data_key)
       set_display_name(name.trim())
       navigate('/recovery-key', { state: { recovery_display: result.recovery_display }, replace: true })
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'An unexpected error occurred.'
-      if (msg === 'INVITE_REQUIRED')     set_error('An invite code is required to join.')
-      else if (msg === 'INVITE_INVALID') set_error('Invite code not found. Check and try again.')
-      else if (msg === 'INVITE_USED')    set_error('This invite code has already been used.')
-      else if (msg === 'INVITE_EXPIRED') set_error('This invite link has expired. Ask the admin for a new one.')
+      const code = (err as { code?: string }).code
+      const msg  = err instanceof Error ? err.message : 'An unexpected error occurred.'
+      if (msg === 'INVITE_REQUIRED')                set_error('An invite code is required to join.')
+      else if (msg === 'INVITE_INVALID')             set_error('Invite code not found. Check and try again.')
+      else if (msg === 'INVITE_USED')                set_error('This invite code has already been used.')
+      else if (msg === 'INVITE_EXPIRED')             set_error('This invite link has expired. Ask the admin for a new one.')
+      else if (code === 'auth/email-already-in-use') set_error('This username is already taken. Please choose another.')
       else set_error(msg)
       set_working(false)
     }
@@ -60,7 +68,7 @@ export function SignUpPage() {
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6">
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Set up SuperCalendar</h1>
       <p className="text-sm text-gray-500 mb-8 text-center max-w-xs">
-        Your data stays encrypted on this device.
+        Your data stays encrypted. Sign in from any device with your username and password.
       </p>
 
       <form onSubmit={handle_submit} className="w-full max-w-sm space-y-4">
@@ -79,6 +87,22 @@ export function SignUpPage() {
             />
           </div>
         )}
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
+          <input
+            type="text"
+            value={username}
+            onChange={e => set_username(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="e.g. alice_smith"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+          />
+          <p className="text-xs text-gray-400 mt-1">3–20 chars, lowercase letters, numbers, underscores.</p>
+        </div>
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Your name</label>
@@ -131,7 +155,7 @@ export function SignUpPage() {
       </form>
 
       <p className="mt-6 text-sm text-gray-500">
-        Already set up?{' '}
+        Already have an account?{' '}
         <Link to="/signin" className="text-indigo-600 font-medium">Sign in</Link>
       </p>
     </div>

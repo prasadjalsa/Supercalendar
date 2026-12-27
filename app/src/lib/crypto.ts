@@ -156,6 +156,27 @@ export async function decrypt_json(c: string, iv: string, key: CryptoKey): Promi
   return JSON.parse(new TextDecoder().decode(plaintext))
 }
 
+// ── Username-based deterministic salt ────────────────────────────────────────
+
+// Derives a deterministic 16-byte Argon2id salt from a username so the same
+// salt can be reproduced on any device — no localStorage dependency.
+// HKDF(IKM=utf8(username), salt=zeros, info="supercal-v1-salt", len=16)
+export async function derive_salt_from_username(username: string): Promise<Uint8Array<ArrayBuffer>> {
+  const ikm = new TextEncoder().encode(username)
+  const hkdf_key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits'])
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: new Uint8Array(32),
+      info: new TextEncoder().encode('supercal-v1-salt'),
+    },
+    hkdf_key,
+    128,  // 16 bytes
+  )
+  return new Uint8Array(bits) as Uint8Array<ArrayBuffer>
+}
+
 // ── Hashing ───────────────────────────────────────────────────────────────────
 
 export async function sha256_hex(data: Uint8Array<ArrayBuffer>): Promise<string> {

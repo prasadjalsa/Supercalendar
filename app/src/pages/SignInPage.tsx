@@ -1,34 +1,33 @@
 import { useState } from 'react'
 import { Navigate, Link, useNavigate } from 'react-router-dom'
-import { sign_in, has_local_account, get_local_name } from '../lib/auth'
+import { sign_in, get_local_username } from '../lib/auth'
 import { useAuth } from '../contexts/AuthContext'
 
 export function SignInPage() {
   const navigate = useNavigate()
   const { uid, data_key, loading, set_data_key, set_display_name } = useAuth()
+
+  const [username, set_username] = useState(get_local_username() ?? '')
   const [password, set_password] = useState('')
-  const [error, set_error] = useState('')
-  const [working, set_working] = useState(false)
+  const [error,    set_error]    = useState('')
+  const [working,  set_working]  = useState(false)
 
   if (loading) return null
   if (uid && data_key) return <Navigate to="/" replace />
-  if (!has_local_account()) return <Navigate to="/signup" replace />
-
-  const local_name = get_local_name()
 
   async function handle_submit(e: React.FormEvent) {
     e.preventDefault()
     set_working(true)
     set_error('')
     try {
-      const result = await sign_in(password)
+      const result = await sign_in(username.trim(), password)
       set_data_key(result.data_key)
       set_display_name(result.name)
       navigate('/', { replace: true })
     } catch (err: unknown) {
       const code = (err as { code?: string }).code
       if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
-        set_error('Incorrect password.')
+        set_error('Incorrect username or password.')
       } else {
         set_error(err instanceof Error ? err.message : 'An unexpected error occurred.')
       }
@@ -38,12 +37,26 @@ export function SignInPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-1">
-        {local_name ? `Welcome back, ${local_name}` : 'Welcome back'}
-      </h1>
-      <p className="text-sm text-gray-500 mb-8">Enter your password to unlock your data.</p>
+      <h1 className="text-2xl font-bold text-gray-900 mb-1">Welcome back</h1>
+      <p className="text-sm text-gray-500 mb-8">Enter your username and password to unlock your data.</p>
 
       <form onSubmit={handle_submit} className="w-full max-w-sm space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
+          <input
+            type="text"
+            value={username}
+            onChange={e => set_username(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="Your username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            autoFocus={!username}
+            required
+          />
+        </div>
+
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
           <input
@@ -53,7 +66,7 @@ export function SignInPage() {
             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="Your password"
             autoComplete="current-password"
-            autoFocus
+            autoFocus={!!username}
             required
           />
         </div>
@@ -72,6 +85,10 @@ export function SignInPage() {
       <p className="mt-6 text-sm text-gray-500">
         Forgot your password?{' '}
         <Link to="/recover" className="text-indigo-600 font-medium">Recover with recovery key</Link>
+      </p>
+      <p className="mt-3 text-sm text-gray-500">
+        New here?{' '}
+        <Link to="/signup" className="text-indigo-600 font-medium">Create an account</Link>
       </p>
     </div>
   )

@@ -12,7 +12,6 @@ import { SignInPage } from './pages/SignInPage'
 import { RecoveryKeyPage } from './pages/RecoveryKeyPage'
 import { RecoverPage } from './pages/RecoverPage'
 import { useAuth } from './contexts/AuthContext'
-import { has_local_account } from './lib/auth'
 import { useOutboxSync } from './hooks/useOutboxSync'
 import { useNotifications } from './hooks/useNotifications'
 import { IosInstallPrompt } from './components/IosInstallPrompt'
@@ -45,7 +44,7 @@ function ProtectedApp() {
   }
 
   if (!uid || !data_key) {
-    return <Navigate to={has_local_account() ? '/signin' : '/signup'} replace />
+    return <Navigate to="/signin" replace />
   }
 
   return (
