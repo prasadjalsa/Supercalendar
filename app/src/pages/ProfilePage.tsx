@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { downloadBackup, importData } from '../lib/backup'
-import { sign_out, generate_invite, list_invites, list_members } from '../lib/auth'
+import { sign_out, generate_invite, list_invites, list_members, get_local_name } from '../lib/auth'
 import { loadDemoData } from '../lib/demo'
 import { useAuth } from '../contexts/AuthContext'
 import type { InviteRecord, MemberPublicProfile } from '../lib/types'
@@ -15,6 +15,7 @@ export function ProfilePage() {
 
   const [members, set_members] = useState<MemberPublicProfile[] | null>(null)
   const [invites, set_invites] = useState<InviteRecord[] | null>(null)
+  const [admin_uid, set_admin_uid] = useState<string>('')
   const [members_loading, set_members_loading] = useState(true)
 
   const [signing_out, set_signing_out] = useState(false)
@@ -30,8 +31,12 @@ export function ProfilePage() {
   useEffect(() => {
     set_members_loading(true)
     Promise.all([list_members(), list_invites()])
-      .then(([mem, inv]) => { set_members(mem); set_invites(inv) })
-      .catch(() => { set_members([]); set_invites([]) })
+      .then(([{ members: mem, admin_uid: adm }, inv]) => {
+        set_members(mem)
+        set_admin_uid(adm)
+        set_invites(inv)
+      })
+      .catch(() => { set_members([]); set_admin_uid(''); set_invites([]) })
       .finally(() => set_members_loading(false))
   }, [])
 
@@ -104,15 +109,24 @@ export function ProfilePage() {
     }
   }
 
+  const is_admin = !!uid && uid === admin_uid
+  // display_name from auth context; fall back to localStorage for pre-name accounts
+  const shown_name = display_name || get_local_name()
+
   return (
     <div className="p-4 space-y-4">
       <h1 className="text-xl font-semibold text-gray-900">Profile</h1>
 
       <Section title="Account">
-        {display_name && (
-          <p className="text-sm font-medium text-gray-800 py-2 border-b border-gray-100">
-            {display_name}
-          </p>
+        {shown_name && (
+          <div className="flex items-center gap-2 py-2 border-b border-gray-100">
+            <p className="text-sm font-medium text-gray-800">{shown_name}</p>
+            {!members_loading && is_admin && (
+              <span className="text-xs bg-indigo-100 text-indigo-700 font-medium px-1.5 py-0.5 rounded">
+                Admin
+              </span>
+            )}
+          </div>
         )}
         <button
           onClick={handle_sign_out}
@@ -129,63 +143,67 @@ export function ProfilePage() {
           <p className="text-sm text-gray-400 py-2">Loading…</p>
         ) : (
           <>
-            {members && members.length > 0 && (
-              <div className="mb-3 space-y-1">
-                {members.map(m => (
-                  <div key={m.uid} className="flex items-center justify-between py-1.5 border-b border-gray-50 last:border-0">
-                    <span className="text-sm text-gray-800">
-                      {m.name}
-                      {m.uid === uid && (
-                        <span className="ml-1.5 text-xs text-gray-400">(you)</span>
-                      )}
-                    </span>
-                    <span className="text-xs text-gray-400">
-                      {new Date(m.joinedAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {invites && invites.length > 0 && (
-              <div className="mb-3">
-                <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1.5">Invites</p>
-                <div className="space-y-1">
-                  {invites.map(inv => (
-                    <div key={inv.code} className="flex items-center justify-between py-1">
-                      <span className="text-xs font-mono text-gray-500">{inv.code}</span>
-                      <span className={`text-xs ${inv.used ? 'text-green-600' : 'text-amber-500'}`}>
-                        {inv.used
-                          ? `Accepted${inv.usedByName ? ` by ${inv.usedByName}` : ''}`
-                          : 'Pending'}
+            {is_admin && members && members.length > 0 && (
+                <div className="mb-3 space-y-1">
+                  {members.map(m => (
+                    <div key={m.uid} className="flex items-center justify-between py-1.5 border-b border-gray-50 last:border-0">
+                      <span className="text-sm text-gray-800 flex items-center gap-1.5">
+                        {m.name}
+                        {m.uid === admin_uid && (
+                          <span className="text-xs bg-indigo-100 text-indigo-700 font-medium px-1.5 py-0.5 rounded">Admin</span>
+                        )}
+                        {m.uid === uid && (
+                          <span className="text-xs text-gray-400">(you)</span>
+                        )}
+                      </span>
+                      <span className="text-xs text-gray-400">
+                        {new Date(m.joinedAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
                       </span>
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
 
-            <button
-              onClick={handle_generate_invite}
-              disabled={invite_loading}
-              className="w-full text-left text-sm text-indigo-600 py-2 disabled:opacity-50"
-            >
-              {invite_loading ? 'Generating…' : 'Generate invite link'}
-            </button>
-            {invite_url && (
-              <div className="mt-2 bg-gray-50 rounded-lg p-3 space-y-2">
-                <p className="text-xs text-gray-500">Share this one-time link:</p>
-                <p className="text-xs text-gray-700 break-all font-mono">{invite_url}</p>
-                <button
-                  onClick={handle_share_invite}
-                  className="text-sm font-medium text-indigo-600"
-                >
-                  {invite_copied ? 'Copied!' : ((navigator as unknown as { share?: unknown }).share ? 'Share' : 'Copy link')}
-                </button>
-                <p className="text-xs text-gray-400">Valid until used once.</p>
-              </div>
-            )}
-          </>
+              {is_admin && invites && invites.length > 0 && (
+                <div className="mb-3">
+                  <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1.5">Invites</p>
+                  <div className="space-y-1">
+                    {invites.map(inv => (
+                      <div key={inv.code} className="flex items-center justify-between py-1">
+                        <span className="text-xs font-mono text-gray-500">{inv.code}</span>
+                        <span className={`text-xs ${inv.used ? 'text-green-600' : 'text-amber-500'}`}>
+                          {inv.used
+                            ? `Accepted${inv.usedByName ? ` by ${inv.usedByName}` : ''}`
+                            : 'Pending'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <button
+                onClick={handle_generate_invite}
+                disabled={invite_loading}
+                className="w-full text-left text-sm text-indigo-600 py-2 disabled:opacity-50"
+              >
+                {invite_loading ? 'Generating…' : 'Generate invite link'}
+              </button>
+              {invite_url && (
+                <div className="mt-2 bg-gray-50 rounded-lg p-3 space-y-2">
+                  <p className="text-xs text-gray-500">Share this one-time link:</p>
+                  <p className="text-xs text-gray-700 break-all font-mono">{invite_url}</p>
+                  <button
+                    onClick={handle_share_invite}
+                    className="text-sm font-medium text-indigo-600"
+                  >
+                    {invite_copied ? 'Copied!' : ((navigator as unknown as { share?: unknown }).share ? 'Share' : 'Copy link')}
+                  </button>
+                  <p className="text-xs text-gray-400">Valid until used once.</p>
+                </div>
+              )}
+            </>
+          )
         )}
       </Section>
 

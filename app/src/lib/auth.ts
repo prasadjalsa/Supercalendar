@@ -65,20 +65,23 @@ export async function list_invites(): Promise<InviteRecord[]> {
 
 // ── Members ───────────────────────────────────────────────────────────────────
 
-export async function list_members(): Promise<MemberPublicProfile[]> {
+export async function list_members(): Promise<{ members: MemberPublicProfile[]; admin_uid: string }> {
   const access_snap = await getDoc(doc(remote_db, 'config', 'access'))
-  if (!access_snap.exists()) return []
+  if (!access_snap.exists()) return { members: [], admin_uid: '' }
   const uids = (access_snap.data() as { uids: string[] }).uids
 
   const profiles = await Promise.all(
-    uids.map(async (uid) => {
-      const snap = await getDoc(doc(remote_db, 'users', uid, 'public', 'profile'))
+    uids.map(async (member_uid) => {
+      const snap = await getDoc(doc(remote_db, 'users', member_uid, 'public', 'profile'))
       if (!snap.exists()) return null
       const data = snap.data() as Omit<MemberPublicProfile, 'uid'>
-      return { uid, ...data }
+      return { uid: member_uid, ...data }
     })
   )
-  return profiles.filter((p): p is MemberPublicProfile => p !== null)
+  return {
+    members: profiles.filter((p): p is MemberPublicProfile => p !== null),
+    admin_uid: uids[0] ?? '',
+  }
 }
 
 // ── Sign up ───────────────────────────────────────────────────────────────────
@@ -186,7 +189,7 @@ export async function sign_in(password: string): Promise<{ data_key: CryptoKey; 
   const bundle = bundle_snap.data() as KeyBundle
   const data_key = await unwrap_data_key(bundle.wrapped_data_key, wrapping_key)
 
-  let name = ''
+  let name = localStorage.getItem(LS_DISPLAY_NAME) ?? ''  // fallback for pre-name accounts
   if (bundle.profile_c && bundle.profile_iv) {
     const profile = (await decrypt_json(bundle.profile_c, bundle.profile_iv, data_key)) as { name: string }
     name = profile.name
