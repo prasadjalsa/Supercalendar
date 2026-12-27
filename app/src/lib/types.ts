@@ -465,6 +465,7 @@ export interface MemberPublicProfile {
 export interface InviteRecord {
   code: string
   createdAt: string
+  createdBy: string | null
   expiresAt?: string
   used: boolean
   usedBy: string | null

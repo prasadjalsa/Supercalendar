@@ -160,6 +160,23 @@ export function ProfilePage() {
 
   const now = new Date()
 
+  // Build a map of member uid → uid of whoever invited them, using accepted invites
+  const inviter_of: Record<string, string> = {}
+  if (invites) {
+    for (const inv of invites) {
+      if (inv.used && inv.usedBy && inv.createdBy) {
+        inviter_of[inv.usedBy] = inv.createdBy
+      }
+    }
+  }
+
+  function can_remove(member_uid: string): boolean {
+    if (member_uid === uid) return false           // can't remove yourself
+    if (member_uid === admin_uid) return false     // can't remove the admin
+    if (is_admin) return true                      // admin can remove anyone
+    return inviter_of[member_uid] === uid          // inviter can remove who they invited
+  }
+
   return (
     <div className="p-4 space-y-4">
       <h1 className="text-xl font-semibold text-gray-900">Profile</h1>
@@ -226,7 +243,7 @@ export function ProfilePage() {
           <p className="text-sm text-gray-400 py-2">Loading…</p>
         ) : (
           <>
-            {is_admin && members && members.length > 0 && (
+            {members && members.length > 0 && (
               <div className="mb-3 space-y-1">
                 {members.map(m => (
                   <div key={m.uid} className="flex items-center justify-between py-1.5 border-b border-gray-50 last:border-0">
@@ -243,7 +260,7 @@ export function ProfilePage() {
                       <span className="text-xs text-gray-400">
                         {new Date(m.joinedAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
                       </span>
-                      {m.uid !== admin_uid && m.uid !== uid && (
+                      {can_remove(m.uid) && (
                         removing_uid === m.uid ? (
                           <span className="flex items-center gap-2">
                             <span className="text-xs text-gray-500">Remove?</span>
@@ -275,11 +292,11 @@ export function ProfilePage() {
               </div>
             )}
 
-            {is_admin && invites && invites.length > 0 && (
+            {invites && invites.filter(i => is_admin || i.createdBy === uid).length > 0 && (
               <div className="mb-3">
                 <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1.5">Invites</p>
                 <div className="space-y-1">
-                  {invites.map(inv => {
+                  {invites.filter(i => is_admin || i.createdBy === uid).map(inv => {
                     const expired = !inv.used && !!inv.expiresAt && new Date(inv.expiresAt) < now
                     return (
                       <div key={inv.code} className="flex items-center justify-between py-1">
@@ -306,7 +323,6 @@ export function ProfilePage() {
               </div>
             )}
 
-            {is_admin && (
             <button
               onClick={handle_generate_invite}
               disabled={invite_loading}
@@ -314,8 +330,7 @@ export function ProfilePage() {
             >
               {invite_loading ? 'Generating…' : 'Generate invite link'}
             </button>
-            )}
-            {is_admin && invite_url && (
+            {invite_url && (
               <div className="mt-2 bg-gray-50 rounded-lg p-3 space-y-2">
                 <p className="text-xs text-gray-500">Share this link — valid for 30 days:</p>
                 <p className="text-xs text-gray-700 break-all font-mono">{invite_url}</p>

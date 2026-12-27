@@ -54,6 +54,7 @@ export async function generate_invite(): Promise<string> {
   const expires_at = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
   await setDoc(doc(remote_db, 'invites', code), {
     createdAt: now.toISOString(),
+    createdBy: remote_auth.currentUser?.uid ?? null,
     expiresAt: expires_at,
     used: false,
     usedBy: null,
