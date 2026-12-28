@@ -13,7 +13,7 @@ import {
   list_insurances, list_bills, list_subscriptions,
 } from '../lib/money'
 import { build_financial_reminders } from '../lib/financial_reminders'
-import { list_tasks, get_task_log, build_task_nag_reminders } from '../lib/tasks'
+import { list_tasks, get_task_log, build_task_carry_reminders } from '../lib/tasks'
 import { getSettings } from '../lib/settings'
 import { format } from 'date-fns'
 
@@ -94,7 +94,7 @@ async function schedule_task_nag_reminders(uid: string, data_key: CryptoKey): Pr
     const done_ids = new Set(
       active.filter((_, i) => log_results[i]?.status === 'done').map(t => t.id)
     )
-    const nags = build_task_nag_reminders(active, done_ids, settings.reminderTime, today)
+    const nags = build_task_carry_reminders(active, done_ids, settings.reminderTime, today)
     if (nags.length > 0) {
       await schedule_reminder_jobs(uid, data_key, nags)
     }

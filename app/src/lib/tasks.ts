@@ -172,9 +172,9 @@ export function build_task_reminders(
   return result
 }
 
-// If any active tasks were not completed today, schedules a carry-over reminder
-// for tomorrow morning at `reminder_time` (HH:MM). Re-scheduled each day until done.
-export function build_task_nag_reminders(
+// For each active task not completed today, schedules an individual reminder
+// for tomorrow at `reminder_time` (HH:MM). Re-scheduled each day until done.
+export function build_task_carry_reminders(
   tasks: Task[],
   done_ids: Set<string>,
   reminder_time: string,
@@ -182,7 +182,7 @@ export function build_task_nag_reminders(
 ): UpcomingReminder[] {
   const today_str    = format(today, 'yyyy-MM-dd')
   const tomorrow_str = format(addDays(today, 1), 'yyyy-MM-dd')
-  const nag_fire     = new Date(`${tomorrow_str}T${reminder_time}:00`)
+  const fire_at      = new Date(`${tomorrow_str}T${reminder_time}:00`)
 
   const result: UpcomingReminder[] = []
 
@@ -205,9 +205,9 @@ export function build_task_nag_reminders(
 
     result.push({
       event_id: `task_carry_${task.id}_${today_str}`,
-      title:    'Undone task',
-      body:     `"${task.title}" wasn't completed yesterday.`,
-      fire_at:  nag_fire,
+      title:    task.title,
+      body:     'Still pending from yesterday.',
+      fire_at,
     })
   }
 
