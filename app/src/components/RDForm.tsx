@@ -30,11 +30,12 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
   const [saving,         set_saving]         = useState(false)
   const [deleting,       set_deleting]       = useState(false)
   const [confirm_delete, set_confirm_delete] = useState(false)
-  const [account_id,     set_account_id]     = useState(initial?.debitAccountId ?? '')
-  const [accounts,       set_accounts]       = useState<(Account | CreditCard)[]>([])
-  const [paid_count,     set_paid_count]     = useState(() =>
+  const [account_id,         set_account_id]         = useState(initial?.debitAccountId ?? '')
+  const [accounts,           set_accounts]           = useState<(Account | CreditCard)[]>([])
+  const [paid_count,         set_paid_count]         = useState(() =>
     initial?.installments.filter(i => i.status === 'paid').length ?? 0
   )
+  const [notify_days_before, set_notify_days_before] = useState<number | null>(initial?.notifyDaysBefore ?? null)
 
   useEffect(() => {
     list_accounts().then(accs => set_accounts(accs.filter(a => !a.deletedAt))).catch(() => undefined)
@@ -87,6 +88,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
         debitShiftRule:    'none',
         installments,
         penaltyRate:       penalty_rate || '2',
+        notifyDaysBefore:  notify_days_before,
       }
       const record: RD = initial
         ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
@@ -274,6 +276,21 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
               </select>
             </div>
           )}
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Notify me</label>
+            <select
+              value={notify_days_before === null ? 'off' : String(notify_days_before)}
+              onChange={e => set_notify_days_before(e.target.value === 'off' ? null : parseInt(e.target.value))}
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="off">No reminder</option>
+              <option value="0">Same day</option>
+              <option value="1">1 day before</option>
+              <option value="7">7 days before</option>
+              <option value="15">15 days before</option>
+            </select>
+          </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}
 

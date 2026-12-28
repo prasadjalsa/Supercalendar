@@ -32,8 +32,7 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
   const [saving,         set_saving]         = useState(false)
   const [deleting,       set_deleting]       = useState(false)
   const [confirm_delete, set_confirm_delete] = useState(false)
-
-  async function handle_save() {
+  const [notify_days_before, set_notify_days_before] = useState<number | null>(initial?.notifyDaysBefore ?? null)
     if (!name.trim()) { set_error('Name is required.'); return }
     const amt = parseFloat(premium)
     if (!amt || amt <= 0) { set_error('Enter a valid premium amount.'); return }
@@ -51,6 +50,7 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
         nextDueDate:    next_due_date,
         coverage:       coverage.trim(),
         policyDocument: initial?.policyDocument ?? null,
+        notifyDaysBefore: notify_days_before,
       }
       const record: Insurance = initial
         ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
@@ -175,6 +175,21 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
               placeholder="e.g. 500000"
               className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Notify me</label>
+            <select
+              value={notify_days_before === null ? 'off' : String(notify_days_before)}
+              onChange={e => set_notify_days_before(e.target.value === 'off' ? null : parseInt(e.target.value))}
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="off">No reminder</option>
+              <option value="0">Same day</option>
+              <option value="1">1 day before</option>
+              <option value="7">7 days before</option>
+              <option value="15">15 days before</option>
+            </select>
           </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}

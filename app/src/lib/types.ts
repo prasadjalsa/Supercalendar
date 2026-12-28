@@ -132,6 +132,7 @@ export interface Loan extends BaseRecord {
   rateChanges: LoanRateChange[]
   emiHolidays: LoanEmiHoliday[]
   lastEmiDateOverride?: string | null
+  notifyDaysBefore: number | null  // null = off, 0 = same day, 1/7/15 = days before
   // remainingBalance and endDate are computed
 }
 
@@ -157,6 +158,7 @@ export interface FD extends BaseRecord {
   payoutAccountId: string | null
   autoRenew: boolean
   prematureWithdrawalPenalty: string  // % reduction on rate
+  notifyDaysBefore: number | null  // null = off, 0 = same day, 1/7/15 = days before
   // effective maturity date and amounts are computed via finance.ts
 }
 
@@ -181,6 +183,7 @@ export interface RD extends BaseRecord {
   debitShiftRule: DebitShiftRule
   installments: RdInstallment[]
   penaltyRate: string     // % per missed installment
+  notifyDaysBefore: number | null  // null = off, 0 = same day, 1/7/15 = days before
   // maturityDate and maturityAmount are computed
 }
 
@@ -194,6 +197,7 @@ export interface Investment extends BaseRecord {
   invested: string
   currentValue: string
   accountId: string | null
+  notifyDaysBefore: number | null  // null = off, 0 = same day, 1/7/15 = days before (SIP debit day)
 }
 
 export type InsuranceFrequency = 'monthly' | 'quarterly' | 'half_yearly' | 'annual'
@@ -207,6 +211,7 @@ export interface Insurance extends BaseRecord {
   nextDueDate: string
   coverage: string
   policyDocument: string | null
+  notifyDaysBefore: number | null  // null = off, 0 = same day, 1/7/15 = days before nextDueDate
 }
 
 export type CardEmiStatus = 'active' | 'closed' | 'foreclosed'
@@ -287,6 +292,7 @@ export interface Bill extends BaseRecord {
   accountId: string
   autoDebit: boolean
   monthlyStatus: BillMonthStatus[]
+  notifyDaysBefore: number | null  // null = off, 0 = same day, 1/7/15 = days before due
 }
 
 export type SubscriptionCycle = 'weekly' | 'monthly' | 'quarterly' | 'annual'
@@ -297,6 +303,7 @@ export interface Subscription extends BaseRecord {
   renewalDate: string
   cycle: SubscriptionCycle
   accountId: string | null
+  notifyDaysBefore: number | null  // null = off, 0 = same day, 1/7/15 = days before renewal
 }
 
 export interface Budget extends BaseRecord {
@@ -347,6 +354,9 @@ export interface AppSettings {
   setupWizardDone: boolean
   notificationsEnabled: boolean
   defaultReminderOffsets: number[]  // minutes before event
+  reminderHorizonDays: number       // how far ahead to schedule reminder jobs (7/14/30/60)
+  reminderTime: string              // HH:MM — time-of-day for financial reminder notifications
+  taskNagTime: string               // HH:MM — nag time for tasks not done by this hour
 }
 
 // ── Notifications / devices ───────────────────────────────────────────────────

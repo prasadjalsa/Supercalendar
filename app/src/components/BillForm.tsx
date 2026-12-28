@@ -23,7 +23,8 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
   const [cycle,             set_cycle]             = useState<BillCycle>(initial?.cycle ?? 'monthly')
   const [custom_days,       set_custom_days]       = useState(String(initial?.customDays ?? 30))
   const [custom_start_date, set_custom_start_date] = useState(initial?.customStartDate ?? '')
-  const [auto_debit,        set_auto_debit]        = useState(initial?.autoDebit ?? false)
+  const [auto_debit,          set_auto_debit]          = useState(initial?.autoDebit ?? false)
+  const [notify_days_before,  set_notify_days_before]  = useState<number | null>(initial?.notifyDaysBefore ?? null)
 
   const [error,          set_error]          = useState('')
   const [saving,         set_saving]         = useState(false)
@@ -66,6 +67,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
         accountId:        initial?.accountId ?? '',
         autoDebit:        auto_debit,
         monthlyStatus:    initial?.monthlyStatus ?? [],
+        notifyDaysBefore: notify_days_before,
       }
       const record: Bill = initial
         ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
@@ -233,6 +235,21 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
             >
               <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${auto_debit ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </button>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Notify me</label>
+            <select
+              value={notify_days_before === null ? 'off' : String(notify_days_before)}
+              onChange={e => set_notify_days_before(e.target.value === 'off' ? null : parseInt(e.target.value))}
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="off">No reminder</option>
+              <option value="0">Same day</option>
+              <option value="1">1 day before</option>
+              <option value="7">7 days before</option>
+              <option value="15">15 days before</option>
+            </select>
           </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}

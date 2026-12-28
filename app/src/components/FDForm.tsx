@@ -60,6 +60,7 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
   const [saving,         set_saving]         = useState(false)
   const [deleting,       set_deleting]       = useState(false)
   const [confirm_delete, set_confirm_delete] = useState(false)
+  const [notify_days_before, set_notify_days_before] = useState<number | null>(initial?.notifyDaysBefore ?? null)
 
   async function handle_save() {
     if (!name.trim()) { set_error('Name is required.'); return }
@@ -103,6 +104,7 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
         autoRenew:                  auto_renew,
         sourceAccountId:            null,
         payoutAccountId:            null,
+        notifyDaysBefore:           notify_days_before,
       }
       const record: FD = initial
         ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
@@ -318,6 +320,21 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
             >
               <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${auto_renew ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </button>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Notify me</label>
+            <select
+              value={notify_days_before === null ? 'off' : String(notify_days_before)}
+              onChange={e => set_notify_days_before(e.target.value === 'off' ? null : parseInt(e.target.value))}
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="off">No reminder</option>
+              <option value="0">Same day</option>
+              <option value="1">1 day before</option>
+              <option value="7">7 days before</option>
+              <option value="15">15 days before</option>
+            </select>
           </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}

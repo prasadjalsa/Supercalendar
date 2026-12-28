@@ -194,6 +194,40 @@ export function SettingsPage() {
                 </div>
               )}
             </Field>
+            <Field label="Reminder scheduling window">
+              <select
+                className="input w-full mt-1"
+                value={settings.reminderHorizonDays}
+                onChange={e => handleChange({ reminderHorizonDays: parseInt(e.target.value) })}
+              >
+                <option value={7}>7 days ahead</option>
+                <option value={14}>14 days ahead</option>
+                <option value={30}>30 days ahead</option>
+                <option value={60}>60 days ahead</option>
+              </select>
+            </Field>
+            <Field label="Preferred reminder time">
+              <input
+                type="time"
+                className="input w-full mt-1"
+                value={settings.reminderTime}
+                onChange={e => handleChange({ reminderTime: e.target.value })}
+              />
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                Financial reminders (loans, bills, etc.) fire at this time
+              </p>
+            </Field>
+            <Field label="Task nag time">
+              <input
+                type="time"
+                className="input w-full mt-1"
+                value={settings.taskNagTime}
+                onChange={e => handleChange({ taskNagTime: e.target.value })}
+              />
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                If a task isn't done by this time, you'll get a reminder
+              </p>
+            </Field>
           </>
         )}
       </div>

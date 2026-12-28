@@ -31,6 +31,7 @@ export function SubscriptionForm({ initial, onSave, onClose, onDelete }: Subscri
   const [saving,         set_saving]         = useState(false)
   const [deleting,       set_deleting]       = useState(false)
   const [confirm_delete, set_confirm_delete] = useState(false)
+  const [notify_days_before, set_notify_days_before] = useState<number | null>(initial?.notifyDaysBefore ?? null)
 
   useEffect(() => {
     list_accounts().then(set_accounts).catch(() => undefined)
@@ -50,7 +51,8 @@ export function SubscriptionForm({ initial, onSave, onClose, onDelete }: Subscri
         amount:      String(amt),
         renewalDate: renewal_date,
         cycle,
-        accountId:   account_id || null,
+        accountId:        account_id || null,
+        notifyDaysBefore: notify_days_before,
       }
       const record: Subscription = initial
         ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
@@ -155,6 +157,21 @@ export function SubscriptionForm({ initial, onSave, onClose, onDelete }: Subscri
               </select>
             </div>
           )}
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Notify me</label>
+            <select
+              value={notify_days_before === null ? 'off' : String(notify_days_before)}
+              onChange={e => set_notify_days_before(e.target.value === 'off' ? null : parseInt(e.target.value))}
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="off">No reminder</option>
+              <option value="0">Same day</option>
+              <option value="1">1 day before</option>
+              <option value="7">7 days before</option>
+              <option value="15">15 days before</option>
+            </select>
+          </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}
 

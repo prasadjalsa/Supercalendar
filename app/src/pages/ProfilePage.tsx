@@ -135,6 +135,11 @@ export function ProfilePage() {
   const [fin_form,           set_fin_form]           = useState<FinOpenForm>(null)
   const [advancing_id,       set_advancing_id]       = useState<string | null>(null)
   const [show_wizard,        set_show_wizard]        = useState(false)
+  const [pick_account_for,   set_pick_account_for]   = useState<
+    | { type: 'bill';  bill: Bill }
+    | { type: 'loan';  loan: Loan }
+    | null
+  >(null)
 
   const is_admin = !!uid && uid === admin_uid
 
@@ -246,6 +251,14 @@ export function ProfilePage() {
   }
 
   async function handle_mark_bill_paid(bill: Bill) {
+    if (!bill.accountId) {
+      set_pick_account_for({ type: 'bill', bill })
+      return
+    }
+    await do_mark_bill_paid(bill, bill.accountId)
+  }
+
+  async function do_mark_bill_paid(bill: Bill, account_id: string | null) {
     const ym = format(new Date(), 'yyyy-MM')
     const existing = bill.monthlyStatus ?? []
     const updated: Bill = {
@@ -256,23 +269,41 @@ export function ProfilePage() {
       ],
     }
     await save_bill(updated)
-    if (bill.accountId) {
+    if (account_id) {
       await save_transaction(newRecord<Transaction>(
-        make_tx_fields(bill.accountId, bill.amount, bill.name, 'Bills'),
+        make_tx_fields(account_id, bill.amount, bill.name, 'Bills'),
       ))
     }
     load_finance()
   }
 
   async function handle_log_loan_emi(loan: Loan) {
-    if (!loan.payingAccountId) return
+    if (!loan.payingAccountId) {
+      set_pick_account_for({ type: 'loan', loan })
+      return
+    }
+    await do_log_loan_emi(loan, loan.payingAccountId)
+  }
+
+  async function do_log_loan_emi(loan: Loan, account_id: string) {
     set_advancing_id(loan.id)
     try {
       await save_transaction(newRecord<Transaction>(
-        make_tx_fields(loan.payingAccountId, loan.emiAmount, `${loan.name} EMI`, 'Bills'),
+        make_tx_fields(account_id, loan.emiAmount, `${loan.name} EMI`, 'Bills'),
       ))
     } finally {
       set_advancing_id(null)
+    }
+  }
+
+  async function confirm_pick_account(account_id: string | null) {
+    const pending = pick_account_for
+    set_pick_account_for(null)
+    if (!pending) return
+    if (pending.type === 'bill') {
+      await do_mark_bill_paid(pending.bill, account_id)
+    } else {
+      if (account_id) await do_log_loan_emi(pending.loan, account_id)
     }
   }
 
@@ -1452,6 +1483,35 @@ export function ProfilePage() {
                 {ics_loading ? 'Importing…' : `Import ${ics_selected.size > 0 ? ics_selected.size : ''}`}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Account picker — shown when marking a bill paid or logging EMI with no account set */}
+      {pick_account_for && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-end">
+          <div className="absolute inset-0 bg-black/40" onClick={() => set_pick_account_for(null)} />
+          <div className="relative bg-white dark:bg-gray-900 rounded-t-2xl px-4 pt-4 pb-8 space-y-3">
+            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+              Which account was this paid from?
+            </p>
+            <div className="space-y-1.5">
+              {fin_accounts.filter(a => !a.deletedAt).map(acc => (
+                <button
+                  key={acc.id}
+                  onClick={() => void confirm_pick_account(acc.id)}
+                  className="w-full text-left px-3 py-2.5 rounded-xl text-sm text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700"
+                >
+                  {acc.name}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => void confirm_pick_account(null)}
+              className="w-full text-center text-sm text-gray-400 dark:text-gray-500 py-1"
+            >
+              Skip — don't log a transaction
+            </button>
           </div>
         </div>
       )}

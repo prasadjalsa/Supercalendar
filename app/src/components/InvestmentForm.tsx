@@ -35,6 +35,7 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
   const [confirm_delete, set_confirm_delete] = useState(false)
   const [account_id,     set_account_id]     = useState(initial?.accountId ?? '')
   const [accounts,       set_accounts]       = useState<(Account | CreditCard)[]>([])
+  const [notify_days_before, set_notify_days_before] = useState<number | null>(initial?.notifyDaysBefore ?? null)
 
   useEffect(() => {
     list_accounts().then(accs => set_accounts(accs.filter(a => !a.deletedAt))).catch(() => undefined)
@@ -71,7 +72,8 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
         sipDay:       is_sip ? Math.max(1, Math.min(28, parseInt(sip_day) || 1)) : null,
         invested:     String(inv),
         currentValue: String(cur),
-        accountId:    account_id || null,
+        accountId:        account_id || null,
+        notifyDaysBefore: notify_days_before,
       }
       const record: Investment = initial
         ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
@@ -214,6 +216,21 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
               </select>
             </div>
           )}
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Notify me</label>
+            <select
+              value={notify_days_before === null ? 'off' : String(notify_days_before)}
+              onChange={e => set_notify_days_before(e.target.value === 'off' ? null : parseInt(e.target.value))}
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="off">No reminder</option>
+              <option value="0">Same day</option>
+              <option value="1">1 day before</option>
+              <option value="7">7 days before</option>
+              <option value="15">15 days before</option>
+            </select>
+          </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}
 

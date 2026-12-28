@@ -172,6 +172,48 @@ export function build_task_reminders(
   return result
 }
 
+// Schedules a nag notification for each active task that fires today and is not yet done.
+// The nag fires at `nag_time` (HH:MM, local); re-scheduled each day until task is marked done.
+export function build_task_nag_reminders(
+  tasks: Task[],
+  done_ids: Set<string>,
+  nag_time: string,
+  today: Date,
+): UpcomingReminder[] {
+  const today_str = format(today, 'yyyy-MM-dd')
+  const nag_fire  = new Date(`${today_str}T${nag_time}:00`)
+  if (nag_fire <= today) return []  // nag time already passed today
+
+  const result: UpcomingReminder[] = []
+
+  for (const task of tasks) {
+    if (!task.active) continue
+    if (done_ids.has(task.id)) continue
+
+    const fires_today = (() => {
+      if (task.rruleString === null) return true
+      try {
+        const rule   = RRule.fromString(task.rruleString)
+        const start  = new Date(today_str + 'T00:00:00Z')
+        const end    = new Date(today_str + 'T23:59:59Z')
+        const ranged = new RRule({ ...rule.origOptions, dtstart: start })
+        return ranged.between(start, end, true).length > 0
+      } catch { return false }
+    })()
+
+    if (!fires_today) continue
+
+    result.push({
+      event_id: `task_nag_${task.id}_${today_str}`,
+      title:    'Pending task',
+      body:     `"${task.title}" is not yet completed today.`,
+      fire_at:  nag_fire,
+    })
+  }
+
+  return result
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 // Returns a human-readable description of the repeat schedule.
