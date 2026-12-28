@@ -70,7 +70,11 @@ export function ReportsPage() {
         list_income_sources(),
       ])
 
-      const agg_balance = Object.values(balances).reduce((s, b) => s + b, 0)
+      const acc_map     = new Map(acc.map(a => [a.id, a]))
+      // CC balances are outstanding debt (positive = you owe), so subtract them
+      const agg_balance = Object.entries(balances).reduce((s, [id, b]) =>
+        acc_map.get(id)?.type === 'credit_card' ? s - b : s + b, 0,
+      )
       set_total_balance(agg_balance)
 
       const forecast_items = compute_forecast(
