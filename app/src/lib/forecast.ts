@@ -38,8 +38,13 @@ function in_range(date: string, start: string, end: string): boolean {
 function rrule_dates_in_range(rrule_str: string, start: string, end: string): string[] {
   try {
     const rule = RRule.fromString(rrule_str)
-    const dates = rule.between(new Date(start + 'T00:00:00Z'), new Date(end + 'T23:59:59Z'), true)
-    return dates.map(d => d.toISOString().slice(0, 10))
+    const range_start = new Date(start + 'T00:00:00Z')
+    const range_end   = new Date(end   + 'T23:59:59Z')
+    // Ensure dtstart is at or before range_start so the rule generates dates within the
+    // range even when RRule.fromString defaults dtstart to "now" (which may be after the range).
+    const ranged = new RRule({ ...rule.origOptions, dtstart: range_start })
+    return ranged.between(range_start, range_end, true)
+      .map(d => d.toISOString().slice(0, 10))
   } catch {
     return []
   }
@@ -208,7 +213,13 @@ export function compute_forecast(
   // Loan EMIs (outflow — negative amount)
   for (const loan of loans) {
     if (loan.deletedAt) continue
-    const loan_end = addMonths(new Date(loan.startDate), loan.tenureMonths).toISOString().slice(0, 10)
+    // Last EMI falls on emiDay of the month that is tenureMonths after startDate
+    const last_emi_month = addMonths(new Date(loan.startDate), loan.tenureMonths)
+    const loan_end = clamp_to_month(
+      last_emi_month.getFullYear(),
+      last_emi_month.getMonth(),
+      loan.emiDay,
+    )
     if (loan_end < range_start) continue
     let d = addMonths(new Date(loan.startDate), 1)
     while (d.toISOString().slice(0, 10) <= range_end) {

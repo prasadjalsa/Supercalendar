@@ -1,5 +1,5 @@
 import { db, softDelete, live } from './db'
-import { enqueue_outbox } from './sync'
+import { enqueue_outbox } from './outbox'
 import type { Account, CreditCard, Loan, FD, RD, Transaction, CardEMI, IncomeSource } from './types'
 
 // ── Accounts ──────────────────────────────────────────────────────────────────

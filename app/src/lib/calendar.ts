@@ -1,5 +1,5 @@
 import { db, newRecord, softDelete, live } from './db'
-import { enqueue_outbox } from './sync'
+import { enqueue_outbox } from './outbox'
 import type { CalendarEvent, DayNote, EventType } from './types'
 
 // ── Colors ────────────────────────────────────────────────────────────────────

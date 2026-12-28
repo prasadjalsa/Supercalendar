@@ -7,7 +7,8 @@ import { encrypt_bytes, decrypt_bytes } from './crypto'
 import { db } from './db'
 import { get_or_create_device_id } from './notifications'
 import type { Table } from 'dexie'
-import type { OutboxOperation } from './types'
+
+export { enqueue_outbox } from './outbox'
 
 const MAX_RETRY = 10
 const BASE_DELAY_MS = 5_000
@@ -58,28 +59,6 @@ const TABLE_MAP: Record<string, AnyTable> = {
   dayNotes:              db.dayNotes              as unknown as AnyTable,
   tasks:                 db.tasks                 as unknown as AnyTable,
   categories:            db.categories            as unknown as AnyTable,
-}
-
-// ── Outbox write ──────────────────────────────────────────────────────────────
-
-export async function enqueue_outbox(
-  table_name: string,
-  record_id: string,
-  operation: OutboxOperation,
-  payload: unknown,
-): Promise<void> {
-  const now = new Date().toISOString()
-  await db.outbox.add({
-    id: crypto.randomUUID(),
-    recordId: record_id,
-    tableName: table_name,
-    operation,
-    payload,
-    createdAt: now,
-    retryCount: 0,
-    nextRetryAt: now,
-    dead: false,
-  })
 }
 
 // ── Outbox flush (push) ───────────────────────────────────────────────────────
