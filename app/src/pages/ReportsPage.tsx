@@ -13,6 +13,7 @@ import {
   list_loans, list_fds, list_rds, list_card_emis,
   list_income_sources, save_income_source,
   list_investments, list_bills,
+  list_insurances, list_subscriptions, list_yearly_expenses,
 } from '../lib/money'
 import {
   fd_maturity_date, fd_net_maturity,
@@ -88,7 +89,7 @@ export function ReportsPage() {
   async function load_forecast() {
     set_loading(true)
     try {
-      const [acc, balances, loans, fds, rds, emis, sources, inv, bills_data] = await Promise.all([
+      const [acc, balances, loans, fds, rds, emis, sources, inv, bills_data, insurances, subscriptions, yearly_expenses] = await Promise.all([
         list_accounts(),
         compute_all_balances(),
         list_loans(),
@@ -98,6 +99,9 @@ export function ReportsPage() {
         list_income_sources(),
         list_investments(),
         list_bills(),
+        list_insurances(),
+        list_subscriptions(),
+        list_yearly_expenses(),
       ])
 
       const acc_map     = new Map(acc.map(a => [a.id, a]))
@@ -116,6 +120,7 @@ export function ReportsPage() {
 
       const forecast_items = compute_forecast(
         12, acc, loans, fds, rds, emis, sources, today_str, inv, bills_data,
+        insurances, subscriptions, yearly_expenses,
       )
 
       const wi_forecast: ForecastItem[] = what_if_items.map(wi => ({

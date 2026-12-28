@@ -21,6 +21,7 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   list_accounts, list_loans, list_fds, list_rds, list_card_emis, list_bills,
   list_investments, list_income_sources,
+  list_insurances, list_subscriptions, list_yearly_expenses,
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
@@ -170,11 +171,12 @@ export function CalendarPage() {
     set_month_events(events)
 
     try {
-      const [acc, loans, fds, rds, emis, bills, investments, income_sources] = await Promise.all([
+      const [acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses] = await Promise.all([
         list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
         list_investments(), list_income_sources(),
+        list_insurances(), list_subscriptions(), list_yearly_expenses(),
       ])
-      const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources)
+      const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses)
       const fmap: Record<string, FinancialDate[]> = {}
       for (const fd of fin) {
         fmap[fd.date] = [...(fmap[fd.date] ?? []), fd]
@@ -225,11 +227,12 @@ export function CalendarPage() {
         const today = new Date()
         const range_end = addDays(today, 14).toISOString().slice(0, 10)
         const range_start_str = today_str
-        const [acc, loans, fds, rds, emis, bills, investments, income_sources] = await Promise.all([
+        const [acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses] = await Promise.all([
           list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
           list_investments(), list_income_sources(),
+          list_insurances(), list_subscriptions(), list_yearly_expenses(),
         ])
-        const fin = compute_financial_dates(range_start_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources)
+        const fin = compute_financial_dates(range_start_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses)
         const event_reminders = build_upcoming_reminders(await live(db.events).toArray(), today, 14)
         const fin_reminders   = build_financial_reminders(fin, today, 14, settings.currencySymbol)
         void schedule_reminder_jobs(uid, data_key, [...event_reminders, ...fin_reminders])
@@ -247,10 +250,11 @@ export function CalendarPage() {
     set_list_error(null)
     try {
       const range_end = addMonths(new Date(), 12).toISOString().slice(0, 10)
-      const [acc, loans, fds, rds, emis, bills, all_events, all_tasks, investments, income_sources] = await Promise.all([
+      const [acc, loans, fds, rds, emis, bills, all_events, all_tasks, investments, income_sources, insurances, subscriptions, yearly_expenses] = await Promise.all([
         list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
         live(db.events).toArray(), list_tasks(),
         list_investments(), list_income_sources(),
+        list_insurances(), list_subscriptions(), list_yearly_expenses(),
       ])
 
       // Build account name lookup
@@ -259,7 +263,7 @@ export function CalendarPage() {
       set_acc_name_map(name_map)
 
       // Financial dates: deduplicate recurring to next occurrence only
-      const fin_all = compute_financial_dates(today_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources)
+      const fin_all = compute_financial_dates(today_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses)
       const seen_recurring = new Set<string>()
       const fin_items: ListItem[] = []
       for (const f of fin_all) {

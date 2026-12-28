@@ -7,6 +7,7 @@ import {
 } from './finance'
 import type {
   Account, CreditCard, Loan, FD, RD, CardEMI, IncomeSource, Investment, Bill,
+  Insurance, Subscription, YearlyExpense,
   FinancialDate, FinancialDateKind, FinancialDateStatus, ForecastItem,
 } from './types'
 
@@ -30,8 +31,14 @@ function clamp_to_month(year: number, month: number, day: number): string {
   return `${year}-${mm}-${dd}`
 }
 
-// Step in months per bill/SIP cycle
+// Step in months per bill/SIP cycle (excludes 'custom')
 const CYCLE_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12 }
+
+// Step in months per insurance frequency
+const INS_FREQ_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, annual: 12 }
+
+// Step in months per subscription cycle (weekly handled separately)
+const SUB_CYCLE_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, annual: 12 }
 
 function in_range(date: string, start: string, end: string): boolean {
   return date >= start && date <= end
@@ -65,6 +72,9 @@ export function compute_financial_dates(
   bills: Bill[] = [],
   investments: Investment[] = [],
   income_sources: IncomeSource[] = [],
+  insurances: Insurance[] = [],
+  subscriptions: Subscription[] = [],
+  yearly_expenses: YearlyExpense[] = [],
 ): FinancialDate[] {
   const results: FinancialDate[] = []
 
@@ -169,7 +179,32 @@ export function compute_financial_dates(
 
   // Bill due dates
   for (const bill of bills) {
-    if (bill.deletedAt || bill.dueDay === null) continue
+    if (bill.deletedAt) continue
+    // Custom cycle uses a full start date + day interval instead of dueDay
+    if (bill.cycle === 'custom') {
+      if (!bill.customStartDate || !bill.customDays || bill.customDays <= 0) continue
+      let d = new Date(bill.customStartDate + 'T12:00:00')
+      const rs_ms = new Date(range_start + 'T12:00:00').getTime()
+      if (d.getTime() < rs_ms) {
+        const days_behind = Math.floor((rs_ms - d.getTime()) / 86_400_000)
+        const steps = Math.max(0, Math.floor(days_behind / bill.customDays) - 1)
+        d = addDays(d, steps * bill.customDays)
+      }
+      for (let i = 0; i < 500; i++) {
+        const date = d.toISOString().slice(0, 10)
+        if (date > range_end) break
+        if (date >= range_start) {
+          const year_month = date.slice(0, 7)
+          const bill_status = bill.monthlyStatus?.find(s => s.yearMonth === year_month)
+          const status: FinancialDateStatus = bill_status?.paid ? 'paid' : 'expected'
+          add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId, status)
+        }
+        d = addDays(d, bill.customDays)
+      }
+      continue
+    }
+
+    if (bill.dueDay === null) continue
     const step = CYCLE_MONTHS[bill.cycle ?? 'monthly']
 
     if (step === 1) {
@@ -232,6 +267,53 @@ export function compute_financial_dates(
     }
   }
 
+  // Insurance premiums
+  for (const ins of insurances) {
+    if (ins.deletedAt) continue
+    const step = INS_FREQ_MONTHS[ins.frequency] ?? 12
+    let d = new Date(ins.nextDueDate + 'T12:00:00')
+    for (let guard = 0; guard < 100 && d.toISOString().slice(0, 10) < range_start; guard++) {
+      d = addMonths(d, step)
+    }
+    for (let i = 0; i < 50; i++) {
+      const date = d.toISOString().slice(0, 10)
+      if (date > range_end) break
+      add(date, 'insurance_premium', ins.id, ins.premium, `${ins.name} premium`, '')
+      d = addMonths(d, step)
+    }
+  }
+
+  // Subscription renewals
+  for (const sub of subscriptions) {
+    if (sub.deletedAt) continue
+    const is_weekly = sub.cycle === 'weekly'
+    const step = is_weekly ? 7 : (SUB_CYCLE_MONTHS[sub.cycle] ?? 1)
+    let d = new Date(sub.renewalDate + 'T12:00:00')
+    for (let guard = 0; guard < 200 && d.toISOString().slice(0, 10) < range_start; guard++) {
+      d = is_weekly ? addDays(d, step) : addMonths(d, step)
+    }
+    for (let i = 0; i < 100; i++) {
+      const date = d.toISOString().slice(0, 10)
+      if (date > range_end) break
+      add(date, 'subscription_renewal', sub.id, sub.amount, `${sub.name} renewal`, sub.accountId ?? '')
+      d = is_weekly ? addDays(d, step) : addMonths(d, step)
+    }
+  }
+
+  // Yearly expenses
+  for (const ye of yearly_expenses) {
+    if (ye.deletedAt) continue
+    const [mm, dd] = ye.dueDate.split('-').map(Number)
+    const rs_year = new Date(range_start + 'T12:00:00').getUTCFullYear()
+    const re_year = new Date(range_end   + 'T12:00:00').getUTCFullYear()
+    for (let yr = rs_year; yr <= re_year; yr++) {
+      const date = clamp_to_month(yr, mm - 1, dd)
+      if (in_range(date, range_start, range_end)) {
+        add(date, 'yearly_expense', ye.id, ye.amount, ye.name, ye.accountId ?? '')
+      }
+    }
+  }
+
   results.sort((a, b) => a.date.localeCompare(b.date))
   return results
 }
@@ -249,6 +331,9 @@ export function compute_forecast(
   today: string,
   investments: Investment[] = [],
   bills: Bill[] = [],
+  insurances: Insurance[] = [],
+  subscriptions: Subscription[] = [],
+  yearly_expenses: YearlyExpense[] = [],
 ): ForecastItem[] {
   const items: ForecastItem[] = []
 
@@ -358,7 +443,33 @@ export function compute_forecast(
 
   // Bill outflows — skip months already marked paid
   for (const bill of bills) {
-    if (bill.deletedAt || bill.dueDay === null) continue
+    if (bill.deletedAt) continue
+
+    if (bill.cycle === 'custom') {
+      if (!bill.customStartDate || !bill.customDays || bill.customDays <= 0) continue
+      let d = new Date(bill.customStartDate + 'T12:00:00')
+      const rs_ms = new Date(range_start + 'T12:00:00').getTime()
+      if (d.getTime() < rs_ms) {
+        const days_behind = Math.floor((rs_ms - d.getTime()) / 86_400_000)
+        const steps = Math.max(0, Math.floor(days_behind / bill.customDays) - 1)
+        d = addDays(d, steps * bill.customDays)
+      }
+      for (let i = 0; i < 500; i++) {
+        const date = d.toISOString().slice(0, 10)
+        if (date > range_end) break
+        if (date >= range_start) {
+          const ym = date.slice(0, 7)
+          const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
+          if (!is_paid) {
+            add_item(date, bill.id, bill.accountId ?? '', `-${bill.amount}`, bill.name, 'fixed')
+          }
+        }
+        d = addDays(d, bill.customDays)
+      }
+      continue
+    }
+
+    if (bill.dueDay === null) continue
     const step = CYCLE_MONTHS[bill.cycle ?? 'monthly']
 
     if (step === 1) {
@@ -394,6 +505,57 @@ export function compute_forecast(
         }
         m += step
         while (m > 11) { m -= 12; y++ }
+      }
+    }
+  }
+
+  // Insurance premiums (outflow)
+  for (const ins of insurances) {
+    if (ins.deletedAt) continue
+    const step = INS_FREQ_MONTHS[ins.frequency] ?? 12
+    let d = new Date(ins.nextDueDate + 'T12:00:00')
+    for (let guard = 0; guard < 100 && d.toISOString().slice(0, 10) < range_start; guard++) {
+      d = addMonths(d, step)
+    }
+    for (let i = 0; i < 50; i++) {
+      const date = d.toISOString().slice(0, 10)
+      if (date > range_end) break
+      if (date >= range_start) {
+        add_item(date, ins.id, '', `-${ins.premium}`, `${ins.name} premium`, 'fixed')
+      }
+      d = addMonths(d, step)
+    }
+  }
+
+  // Subscription renewals (outflow)
+  for (const sub of subscriptions) {
+    if (sub.deletedAt) continue
+    const is_weekly = sub.cycle === 'weekly'
+    const step = is_weekly ? 7 : (SUB_CYCLE_MONTHS[sub.cycle] ?? 1)
+    let d = new Date(sub.renewalDate + 'T12:00:00')
+    for (let guard = 0; guard < 200 && d.toISOString().slice(0, 10) < range_start; guard++) {
+      d = is_weekly ? addDays(d, step) : addMonths(d, step)
+    }
+    for (let i = 0; i < 100; i++) {
+      const date = d.toISOString().slice(0, 10)
+      if (date > range_end) break
+      if (date >= range_start) {
+        add_item(date, sub.id, sub.accountId ?? '', `-${sub.amount}`, `${sub.name} renewal`, 'fixed')
+      }
+      d = is_weekly ? addDays(d, step) : addMonths(d, step)
+    }
+  }
+
+  // Yearly expenses (outflow)
+  for (const ye of yearly_expenses) {
+    if (ye.deletedAt) continue
+    const [mm, dd] = ye.dueDate.split('-').map(Number)
+    const rs_year = new Date(range_start + 'T12:00:00').getUTCFullYear()
+    const re_year = new Date(range_end   + 'T12:00:00').getUTCFullYear()
+    for (let yr = rs_year; yr <= re_year; yr++) {
+      const date = clamp_to_month(yr, mm - 1, dd)
+      if (date >= range_start && date <= range_end) {
+        add_item(date, ye.id, ye.accountId ?? '', `-${ye.amount}`, ye.name, 'fixed')
       }
     }
   }

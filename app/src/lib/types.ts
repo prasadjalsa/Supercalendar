@@ -271,15 +271,17 @@ export interface BillMonthStatus {
   paidDate: string | null
 }
 
-export type BillCycle = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly'
+export type BillCycle = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom'
 
 export interface Bill extends BaseRecord {
   name: string
   amount: string
   isEstimated: boolean
   dueDay: number | null
-  dueMonth?: number | null  // 1–12; required for quarterly/half_yearly/yearly cycles
-  cycle?: BillCycle        // defaults to 'monthly' when absent
+  dueMonth?: number | null       // 1–12; required for quarterly/half_yearly/yearly cycles
+  cycle?: BillCycle              // defaults to 'monthly' when absent
+  customDays?: number | null     // interval in days; used only when cycle === 'custom'
+  customStartDate?: string | null  // YYYY-MM-DD anchor for custom cycle
   rruleString: string | null
   accountId: string
   autoDebit: boolean

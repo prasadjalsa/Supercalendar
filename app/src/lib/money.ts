@@ -1,6 +1,6 @@
 import { db, softDelete, live } from './db'
 import { enqueue_outbox } from './outbox'
-import type { Account, CreditCard, Loan, FD, RD, Transaction, CardEMI, IncomeSource, Investment, Bill } from './types'
+import type { Account, CreditCard, Loan, FD, RD, Transaction, CardEMI, IncomeSource, Investment, Bill, Insurance, Subscription, YearlyExpense } from './types'
 
 // ── Accounts ──────────────────────────────────────────────────────────────────
 
@@ -212,12 +212,61 @@ export async function list_bills(): Promise<Bill[]> {
   return live(db.bills).toArray()
 }
 
-// ── Full transaction list (for forecast) ─────────────────────────────────────
-
 export async function list_all_transactions(): Promise<Transaction[]> {
   return db.transactions
     .orderBy('date')
     .reverse()
     .filter(t => t.deletedAt === null)
     .toArray()
+}
+
+// ── Insurance ─────────────────────────────────────────────────────────────────
+
+export async function save_insurance(item: Insurance): Promise<void> {
+  await db.insurances.put(item)
+  await enqueue_outbox('insurances', item.id, 'upsert', item)
+}
+
+export async function delete_insurance(id: string): Promise<void> {
+  await softDelete(db.insurances, id)
+  const record = await db.insurances.get(id)
+  if (record) await enqueue_outbox('insurances', id, 'delete', record)
+}
+
+export async function list_insurances(): Promise<Insurance[]> {
+  return live(db.insurances).toArray()
+}
+
+// ── Subscriptions ─────────────────────────────────────────────────────────────
+
+export async function save_subscription(item: Subscription): Promise<void> {
+  await db.subscriptions.put(item)
+  await enqueue_outbox('subscriptions', item.id, 'upsert', item)
+}
+
+export async function delete_subscription(id: string): Promise<void> {
+  await softDelete(db.subscriptions, id)
+  const record = await db.subscriptions.get(id)
+  if (record) await enqueue_outbox('subscriptions', id, 'delete', record)
+}
+
+export async function list_subscriptions(): Promise<Subscription[]> {
+  return live(db.subscriptions).toArray()
+}
+
+// ── Yearly Expenses ───────────────────────────────────────────────────────────
+
+export async function save_yearly_expense(item: YearlyExpense): Promise<void> {
+  await db.yearlyExpenses.put(item)
+  await enqueue_outbox('yearlyExpenses', item.id, 'upsert', item)
+}
+
+export async function delete_yearly_expense(id: string): Promise<void> {
+  await softDelete(db.yearlyExpenses, id)
+  const record = await db.yearlyExpenses.get(id)
+  if (record) await enqueue_outbox('yearlyExpenses', id, 'delete', record)
+}
+
+export async function list_yearly_expenses(): Promise<YearlyExpense[]> {
+  return live(db.yearlyExpenses).toArray()
 }

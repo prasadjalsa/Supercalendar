@@ -19,6 +19,9 @@ import {
   list_income_sources, delete_income_source,
   list_investments, delete_investment,
   list_bills, delete_bill, save_bill,
+  list_insurances, delete_insurance,
+  list_subscriptions, delete_subscription,
+  list_yearly_expenses, delete_yearly_expense,
 } from '../lib/money'
 import {
   loan_amortize, fd_maturity_date, fd_net_maturity,
@@ -32,13 +35,20 @@ import { SetupWizard } from '../components/SetupWizard'
 import { IncomeSourceForm } from '../components/IncomeSourceForm'
 import { InvestmentForm } from '../components/InvestmentForm'
 import { BillForm } from '../components/BillForm'
+import { InsuranceForm } from '../components/InsuranceForm'
+import { SubscriptionForm } from '../components/SubscriptionForm'
+import { YearlyExpenseForm } from '../components/YearlyExpenseForm'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import { useSyncStats } from '../hooks/useSyncStats'
 import { SyncIndicator } from '../components/SyncIndicator'
 import { enqueue_all_local_data } from '../lib/outbox'
 import { fmt_currency, time_ago } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
-import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource, Investment, Bill, CalendarEvent } from '../lib/types'
+import type {
+  InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD,
+  IncomeSource, Investment, Bill, CalendarEvent,
+  Insurance, Subscription, YearlyExpense,
+} from '../lib/types'
 
 type FinOpenForm =
   | { kind: 'account'; initial: Account | CreditCard | null }
@@ -48,6 +58,9 @@ type FinOpenForm =
   | { kind: 'income_source'; initial: IncomeSource | null }
   | { kind: 'investment'; initial: Investment | null }
   | { kind: 'bill'; initial: Bill | null }
+  | { kind: 'insurance'; initial: Insurance | null }
+  | { kind: 'subscription'; initial: Subscription | null }
+  | { kind: 'yearly_expense'; initial: YearlyExpense | null }
   | null
 
 function loan_remaining(loan: Loan): { balance: string; months_left: number } {
@@ -116,6 +129,9 @@ export function ProfilePage() {
   const [fin_income_sources, set_fin_income_sources] = useState<IncomeSource[]>([])
   const [fin_investments,    set_fin_investments]    = useState<Investment[]>([])
   const [fin_bills,          set_fin_bills]          = useState<Bill[]>([])
+  const [fin_insurances,     set_fin_insurances]     = useState<Insurance[]>([])
+  const [fin_subscriptions,  set_fin_subscriptions]  = useState<Subscription[]>([])
+  const [fin_yearly_expenses,set_fin_yearly_expenses]= useState<YearlyExpense[]>([])
   const [fin_loading,        set_fin_loading]        = useState(true)
   const [fin_error,          set_fin_error]          = useState<string | null>(null)
   const [fin_form,           set_fin_form]           = useState<FinOpenForm>(null)
@@ -144,7 +160,7 @@ export function ProfilePage() {
     set_fin_loading(true)
     set_fin_error(null)
     try {
-      const [acc, bal, ln, fd_list, rd_list, src_list, inv_list, bill_list] = await Promise.all([
+      const [acc, bal, ln, fd_list, rd_list, src_list, inv_list, bill_list, ins_list, sub_list, ye_list] = await Promise.all([
         list_accounts(),
         compute_all_balances(),
         list_loans(),
@@ -153,6 +169,9 @@ export function ProfilePage() {
         list_income_sources(),
         list_investments(),
         list_bills(),
+        list_insurances(),
+        list_subscriptions(),
+        list_yearly_expenses(),
       ])
       set_fin_accounts(acc)
       set_fin_balances(bal)
@@ -162,6 +181,9 @@ export function ProfilePage() {
       set_fin_income_sources(src_list)
       set_fin_investments(inv_list)
       set_fin_bills(bill_list)
+      set_fin_insurances(ins_list)
+      set_fin_subscriptions(sub_list)
+      set_fin_yearly_expenses(ye_list)
     } catch (e) {
       set_fin_error(e instanceof Error ? e.message : 'Failed to load financial data.')
     } finally {
@@ -490,6 +512,51 @@ export function ProfilePage() {
           onClose={() => set_fin_form(null)}
           onDelete={target ? async () => {
             await delete_bill(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
+    if (fin_form.kind === 'insurance') {
+      const target = fin_form.initial
+      return (
+        <InsuranceForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_insurance(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
+    if (fin_form.kind === 'subscription') {
+      const target = fin_form.initial
+      return (
+        <SubscriptionForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_subscription(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
+    if (fin_form.kind === 'yearly_expense') {
+      const target = fin_form.initial
+      return (
+        <YearlyExpenseForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_yearly_expense(target.id)
             set_fin_form(null)
             load_finance()
           } : undefined}
@@ -930,19 +997,25 @@ export function ProfilePage() {
               ) : fin_bills.map(bill => {
                 const ym = format(new Date(), 'yyyy-MM')
                 const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
+                const cycle_label = bill.cycle === 'custom'
+                  ? `Every ${bill.customDays ?? '?'}d`
+                  : bill.cycle === 'quarterly' ? 'Quarterly'
+                  : bill.cycle === 'half_yearly' ? 'Half-yearly'
+                  : bill.cycle === 'yearly' ? 'Yearly'
+                  : `Due day ${bill.dueDay}`
                 return (
                   <div key={bill.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
                     <div>
                       <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{bill.name}</p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
-                        Due day {bill.dueDay}{bill.autoDebit ? ' · auto-debit' : ''}
+                        {cycle_label}{bill.autoDebit ? ' · auto-debit' : ''}
                         {bill.isEstimated ? ' · est.' : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
                         <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{fmt_currency(parseFloat(bill.amount), settings.currencySymbol)}</p>
-                        {is_paid ? (
+                        {bill.cycle !== 'custom' && (is_paid ? (
                           <p className="text-xs text-green-600 font-medium">Paid ✓</p>
                         ) : (
                           <button
@@ -951,10 +1024,112 @@ export function ProfilePage() {
                           >
                             Mark paid
                           </button>
-                        )}
+                        ))}
                       </div>
                       <button
                         onClick={() => set_fin_form({ kind: 'bill', initial: bill })}
+                        className="text-xs text-indigo-600"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </FinSubSection>
+
+            {/* Insurance */}
+            <FinSubSection
+              title="Insurance"
+              onAdd={() => set_fin_form({ kind: 'insurance', initial: null })}
+              add_label="Add insurance"
+            >
+              {fin_insurances.length === 0 ? (
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No insurance added.</p>
+              ) : fin_insurances.map(ins => (
+                <div key={ins.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
+                  <div>
+                    <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{ins.name}</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500 capitalize">
+                      {ins.insType}{ins.provider ? ` · ${ins.provider}` : ''} · {ins.frequency}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{fmt_currency(parseFloat(ins.premium), settings.currencySymbol)}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">
+                        Due {format(new Date(ins.nextDueDate + 'T12:00:00'), 'd MMM')}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => set_fin_form({ kind: 'insurance', initial: ins })}
+                      className="text-xs text-indigo-600"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </FinSubSection>
+
+            {/* Subscriptions */}
+            <FinSubSection
+              title="Subscriptions"
+              onAdd={() => set_fin_form({ kind: 'subscription', initial: null })}
+              add_label="Add subscription"
+            >
+              {fin_subscriptions.length === 0 ? (
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No subscriptions added.</p>
+              ) : fin_subscriptions.map(sub => (
+                <div key={sub.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
+                  <div>
+                    <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{sub.name}</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500 capitalize">{sub.cycle}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{fmt_currency(parseFloat(sub.amount), settings.currencySymbol)}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">
+                        Renews {format(new Date(sub.renewalDate + 'T12:00:00'), 'd MMM')}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => set_fin_form({ kind: 'subscription', initial: sub })}
+                      className="text-xs text-indigo-600"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </FinSubSection>
+
+            {/* Yearly Expenses */}
+            <FinSubSection
+              title="Yearly Expenses"
+              onAdd={() => set_fin_form({ kind: 'yearly_expense', initial: null })}
+              add_label="Add yearly expense"
+            >
+              {fin_yearly_expenses.length === 0 ? (
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No yearly expenses added.</p>
+              ) : fin_yearly_expenses.map(ye => {
+                const [mm, dd] = ye.dueDate.split('-')
+                const month_name = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(mm) - 1]
+                return (
+                  <div key={ye.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{ye.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">Every year on {month_name} {parseInt(dd)}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{fmt_currency(parseFloat(ye.amount), settings.currencySymbol)}</p>
+                        {ye.setAsideMonthly && (
+                          <p className="text-xs text-gray-400 dark:text-gray-500">{fmt_currency(parseFloat(ye.setAsideMonthly), settings.currencySymbol)}/mo</p>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => set_fin_form({ kind: 'yearly_expense', initial: ye })}
                         className="text-xs text-indigo-600"
                       >
                         Edit

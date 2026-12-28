@@ -15,13 +15,15 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
   const is_edit = !!initial
   const settings = useSettings()
 
-  const [name,         set_name]         = useState(initial?.name ?? '')
-  const [amount,       set_amount]       = useState(initial?.amount ?? '')
-  const [is_estimated, set_is_estimated] = useState(initial?.isEstimated ?? false)
-  const [due_day,      set_due_day]      = useState(String(initial?.dueDay ?? 1))
-  const [due_month,    set_due_month]    = useState(initial?.dueMonth ?? 1)
-  const [cycle,        set_cycle]        = useState<BillCycle>(initial?.cycle ?? 'monthly')
-  const [auto_debit,   set_auto_debit]   = useState(initial?.autoDebit ?? false)
+  const [name,              set_name]              = useState(initial?.name ?? '')
+  const [amount,            set_amount]            = useState(initial?.amount ?? '')
+  const [is_estimated,      set_is_estimated]      = useState(initial?.isEstimated ?? false)
+  const [due_day,           set_due_day]           = useState(String(initial?.dueDay ?? 1))
+  const [due_month,         set_due_month]         = useState(initial?.dueMonth ?? 1)
+  const [cycle,             set_cycle]             = useState<BillCycle>(initial?.cycle ?? 'monthly')
+  const [custom_days,       set_custom_days]       = useState(String(initial?.customDays ?? 30))
+  const [custom_start_date, set_custom_start_date] = useState(initial?.customStartDate ?? '')
+  const [auto_debit,        set_auto_debit]        = useState(initial?.autoDebit ?? false)
 
   const [error,          set_error]          = useState('')
   const [saving,         set_saving]         = useState(false)
@@ -32,26 +34,36 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
     if (!name.trim()) { set_error('Name is required.'); return }
     const amt = parseFloat(amount)
     if (!amt || amt <= 0) { set_error('Enter a valid amount.'); return }
-    const day = parseInt(due_day)
-    if (!day || day < 1 || day > 28) { set_error('Due day must be between 1 and 28.'); return }
-    if (cycle !== 'monthly' && (!due_month || due_month < 1 || due_month > 12)) {
-      set_error('Select a due month for this cycle.'); return
+
+    if (cycle === 'custom') {
+      const days = parseInt(custom_days)
+      if (!days || days < 1) { set_error('Repeat interval must be at least 1 day.'); return }
+      if (!custom_start_date) { set_error('Start date is required for custom cycle.'); return }
+    } else {
+      const day = parseInt(due_day)
+      if (!day || day < 1 || day > 28) { set_error('Due day must be between 1 and 28.'); return }
+      if (cycle !== 'monthly' && (!due_month || due_month < 1 || due_month > 12)) {
+        set_error('Select a due month for this cycle.'); return
+      }
     }
+
     set_error('')
     set_saving(true)
     try {
       type Fields = Omit<Bill, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'schemaVersion'>
       const fields: Fields = {
-        name:          name.trim(),
-        amount:        String(amt),
-        isEstimated:   is_estimated,
-        dueDay:        day,
-        dueMonth:      cycle === 'monthly' ? null : due_month,
+        name:             name.trim(),
+        amount:           String(amt),
+        isEstimated:      is_estimated,
+        dueDay:           cycle === 'custom' ? null : parseInt(due_day),
+        dueMonth:         cycle === 'monthly' || cycle === 'custom' ? null : due_month,
         cycle,
-        rruleString:   null,
-        accountId:     initial?.accountId ?? '',
-        autoDebit:     auto_debit,
-        monthlyStatus: initial?.monthlyStatus ?? [],
+        customDays:       cycle === 'custom' ? parseInt(custom_days) : null,
+        customStartDate:  cycle === 'custom' ? custom_start_date : null,
+        rruleString:      null,
+        accountId:        initial?.accountId ?? '',
+        autoDebit:        auto_debit,
+        monthlyStatus:    initial?.monthlyStatus ?? [],
       }
       const record: Bill = initial
         ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
@@ -68,6 +80,11 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
     if (!confirm_delete) { set_confirm_delete(true); return }
     set_deleting(true)
     try { await onDelete!() } finally { set_deleting(false) }
+  }
+
+  const cycle_labels: Record<BillCycle, string> = {
+    monthly: 'Monthly', quarterly: 'Quarterly', half_yearly: 'Half-yearly',
+    yearly: 'Yearly', custom: 'Custom',
   }
 
   return (
@@ -101,65 +118,89 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
             />
           </div>
 
-          <div className={`grid gap-4 ${cycle === 'monthly' ? 'grid-cols-2' : 'grid-cols-3'}`}>
-            <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Amount ({settings.currencySymbol})</label>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={amount}
-                onChange={e => set_amount(e.target.value)}
-                placeholder="e.g. 2000"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            {cycle !== 'monthly' && (
-              <div>
-                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Due month</label>
-                <select
-                  value={due_month}
-                  onChange={e => set_due_month(Number(e.target.value))}
-                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => (
-                    <option key={i + 1} value={i + 1}>{m}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div>
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Due day (1–28)</label>
-              <input
-                type="number"
-                value={due_day}
-                onChange={e => set_due_day(e.target.value)}
-                min="1"
-                max="28"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
+              Amount ({settings.currencySymbol})
+            </label>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={amount}
+              onChange={e => set_amount(e.target.value)}
+              placeholder="e.g. 2000"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
           </div>
 
           <div>
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Billing cycle</label>
-            <div className="flex gap-1 bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
-              {(['monthly', 'quarterly', 'half_yearly', 'yearly'] as BillCycle[]).map(c => (
-                <button
-                  key={c}
-                  onClick={() => set_cycle(c)}
-                  className={`flex-1 text-xs font-medium py-1.5 rounded-lg transition-colors
-                    ${cycle === c ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 dark:text-gray-400'}`}
-                >
-                  {c === 'monthly' ? 'Monthly' : c === 'quarterly' ? 'Quarterly' : c === 'half_yearly' ? 'Half-yearly' : 'Yearly'}
-                </button>
+            <select
+              value={cycle}
+              onChange={e => set_cycle(e.target.value as BillCycle)}
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {(Object.keys(cycle_labels) as BillCycle[]).map(c => (
+                <option key={c} value={c}>{cycle_labels[c]}</option>
               ))}
-            </div>
+            </select>
           </div>
+
+          {cycle === 'custom' ? (
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Repeat every (days)</label>
+                <input
+                  type="number"
+                  value={custom_days}
+                  onChange={e => set_custom_days(e.target.value)}
+                  min="1"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">First due date</label>
+                <input
+                  type="date"
+                  value={custom_start_date}
+                  onChange={e => set_custom_start_date(e.target.value)}
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className={`grid gap-4 ${cycle === 'monthly' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {cycle !== 'monthly' && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Due month</label>
+                  <select
+                    value={due_month}
+                    onChange={e => set_due_month(Number(e.target.value))}
+                    className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => (
+                      <option key={i + 1} value={i + 1}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Due day (1–28)</label>
+                <input
+                  type="number"
+                  value={due_day}
+                  onChange={e => set_due_day(e.target.value)}
+                  min="1"
+                  max="28"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 rounded-xl px-4 py-3">
             <div>
               <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Estimated amount</p>
-              <p className="text-xs text-gray-400 dark:text-gray-500">Amount varies month to month</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500">Amount varies from time to time</p>
             </div>
             <button
               onClick={() => set_is_estimated(v => !v)}
