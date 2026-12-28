@@ -159,7 +159,7 @@ export function compute_financial_dates(
 
 export function compute_forecast(
   months: number,
-  _accounts: (Account | CreditCard)[],
+  accounts: (Account | CreditCard)[],
   loans: Loan[],
   fds: FD[],
   rds: RD[],
@@ -176,6 +176,18 @@ export function compute_forecast(
     if (date >= range_start && date <= range_end) {
       items.push({ date, source, accountId: account_id, amount, confidence, label })
     }
+  }
+
+  // CC bills — current known billed amount not yet fully paid, due on the bill due date
+  for (const acc of accounts) {
+    if (acc.deletedAt || acc.type !== 'credit_card') continue
+    const card      = acc as CreditCard
+    const billed    = parseFloat(card.lastStatementAmount ?? '0')
+    const paid      = parseFloat(card.lastStatementPaid  ?? '0')
+    const remaining = billed - paid
+    if (remaining <= 0 || !card.lastStatementCloseDate) continue
+    const due_date  = card_due_date(card.lastStatementCloseDate, card.dueDay)
+    add_item(due_date, card.id, card.payingAccountId ?? '', `-${remaining.toFixed(2)}`, `${card.name} bill due`, 'fixed')
   }
 
   // Income sources
