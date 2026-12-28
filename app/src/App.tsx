@@ -15,7 +15,9 @@ import { RecoverPage } from './pages/RecoverPage'
 import { useAuth } from './contexts/AuthContext'
 import { useOutboxSync } from './hooks/useOutboxSync'
 import { useNotifications } from './hooks/useNotifications'
+import { useBillingReminders } from './hooks/useBillingReminders'
 import { IosInstallPrompt } from './components/IosInstallPrompt'
+import { BillingReminderBanner } from './components/BillingReminderBanner'
 
 export default function App() {
   return (
@@ -34,6 +36,7 @@ export default function App() {
 function ProtectedApp() {
   const { uid, data_key, loading } = useAuth()
   const sync_status = useOutboxSync()
+  const { reminders, dismiss } = useBillingReminders()
   useNotifications()
 
   if (loading) {
@@ -51,6 +54,7 @@ function ProtectedApp() {
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
       <SyncBar status={sync_status} />
+      <BillingReminderBanner reminders={reminders} onDismiss={dismiss} />
       <main className="flex-1 overflow-y-auto pb-20">
         <Routes>
           <Route path="/"                    element={<CalendarPage />} />
