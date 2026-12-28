@@ -170,20 +170,41 @@ export function compute_financial_dates(
   // Bill due dates
   for (const bill of bills) {
     if (bill.deletedAt || bill.dueDay === null) continue
-    const range_start_d = new Date(range_start)
-    let y = range_start_d.getUTCFullYear(), m = range_start_d.getUTCMonth()
     const step = CYCLE_MONTHS[bill.cycle ?? 'monthly']
-    for (let i = 0; i < 15 * step; i++) {
-      const date = clamp_to_month(y, m, bill.dueDay)
-      if (date > range_end) break
-      if (date >= range_start) {
-        const year_month = date.slice(0, 7)
-        const bill_status = bill.monthlyStatus?.find(s => s.yearMonth === year_month)
-        const status: FinancialDateStatus = bill_status?.paid ? 'paid' : 'expected'
-        add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId, status)
+
+    if (step === 1) {
+      // Monthly: start from range_start's month
+      const rs_d = new Date(range_start)
+      let y = rs_d.getUTCFullYear(), m = rs_d.getUTCMonth()
+      for (let i = 0; i < 15; i++) {
+        const date = clamp_to_month(y, m, bill.dueDay)
+        if (date > range_end) break
+        if (date >= range_start) {
+          const year_month = date.slice(0, 7)
+          const bill_status = bill.monthlyStatus?.find(s => s.yearMonth === year_month)
+          const status: FinancialDateStatus = bill_status?.paid ? 'paid' : 'expected'
+          add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId, status)
+        }
+        m++; if (m > 11) { m = 0; y++ }
       }
-      m += step
-      while (m > 11) { m -= 12; y++ }
+    } else {
+      // Quarterly/half-yearly/yearly: anchor on dueMonth so dates are stable regardless of view
+      const anchor_m = (bill.dueMonth ?? 1) - 1  // 0-based
+      // Start 1 year before range_start so we never miss the first in-range occurrence
+      const rs_d = new Date(range_start)
+      let y = rs_d.getUTCFullYear() - 1, m = anchor_m
+      for (let i = 0; i < 20; i++) {
+        const date = clamp_to_month(y, m, bill.dueDay)
+        if (date > range_end) break
+        if (date >= range_start) {
+          const year_month = date.slice(0, 7)
+          const bill_status = bill.monthlyStatus?.find(s => s.yearMonth === year_month)
+          const status: FinancialDateStatus = bill_status?.paid ? 'paid' : 'expected'
+          add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId, status)
+        }
+        m += step
+        while (m > 11) { m -= 12; y++ }
+      }
     }
   }
 
@@ -322,7 +343,7 @@ export function compute_forecast(
 
   // SIP monthly debits (outflow)
   for (const inv of investments) {
-    if (inv.deletedAt || inv.monthlyAmount === null || inv.sipDay === null) continue
+    if (inv.deletedAt || inv.type !== 'sip' || inv.monthlyAmount === null || inv.sipDay === null) continue
     const today_d = new Date(today)
     let y = today_d.getUTCFullYear(), m = today_d.getUTCMonth() + 1
     if (m > 11) { m = 0; y++ }
@@ -338,21 +359,42 @@ export function compute_forecast(
   // Bill outflows — skip months already marked paid
   for (const bill of bills) {
     if (bill.deletedAt || bill.dueDay === null) continue
-    const today_d = new Date(today)
-    let y = today_d.getUTCFullYear(), m = today_d.getUTCMonth()
     const step = CYCLE_MONTHS[bill.cycle ?? 'monthly']
-    for (let i = 0; i < 15 * step; i++) {
-      const ym = `${y}-${String(m + 1).padStart(2, '0')}`
-      const date = clamp_to_month(y, m, bill.dueDay)
-      if (date > range_end) break
-      if (date >= range_start && date <= range_end) {
-        const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
-        if (!is_paid) {
-          add_item(date, bill.id, bill.accountId ?? '', `-${bill.amount}`, bill.name, 'fixed')
+
+    if (step === 1) {
+      // Monthly: start from today's month
+      const today_d = new Date(today)
+      let y = today_d.getUTCFullYear(), m = today_d.getUTCMonth()
+      for (let i = 0; i < 15; i++) {
+        const ym   = `${y}-${String(m + 1).padStart(2, '0')}`
+        const date = clamp_to_month(y, m, bill.dueDay)
+        if (date > range_end) break
+        if (date >= range_start) {
+          const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
+          if (!is_paid) {
+            add_item(date, bill.id, bill.accountId ?? '', `-${bill.amount}`, bill.name, 'fixed')
+          }
         }
+        m++; if (m > 11) { m = 0; y++ }
       }
-      m += step
-      while (m > 11) { m -= 12; y++ }
+    } else {
+      // Quarterly/half-yearly/yearly: anchor on dueMonth
+      const anchor_m = (bill.dueMonth ?? 1) - 1  // 0-based
+      const today_d  = new Date(today)
+      let y = today_d.getUTCFullYear() - 1, m = anchor_m
+      for (let i = 0; i < 20; i++) {
+        const ym   = `${y}-${String(m + 1).padStart(2, '0')}`
+        const date = clamp_to_month(y, m, bill.dueDay)
+        if (date > range_end) break
+        if (date >= range_start && date <= range_end) {
+          const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
+          if (!is_paid) {
+            add_item(date, bill.id, bill.accountId ?? '', `-${bill.amount}`, bill.name, 'fixed')
+          }
+        }
+        m += step
+        while (m > 11) { m -= 12; y++ }
+      }
     }
   }
 

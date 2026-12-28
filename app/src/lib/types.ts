@@ -278,6 +278,7 @@ export interface Bill extends BaseRecord {
   amount: string
   isEstimated: boolean
   dueDay: number | null
+  dueMonth?: number | null  // 1–12; required for quarterly/half_yearly/yearly cycles
   cycle?: BillCycle        // defaults to 'monthly' when absent
   rruleString: string | null
   accountId: string
