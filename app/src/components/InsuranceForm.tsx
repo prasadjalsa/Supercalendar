@@ -33,6 +33,8 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
   const [deleting,       set_deleting]       = useState(false)
   const [confirm_delete, set_confirm_delete] = useState(false)
   const [notify_days_before, set_notify_days_before] = useState<number | null>(initial?.notifyDaysBefore ?? null)
+
+  async function handle_save() {
     if (!name.trim()) { set_error('Name is required.'); return }
     const amt = parseFloat(premium)
     if (!amt || amt <= 0) { set_error('Enter a valid premium amount.'); return }
