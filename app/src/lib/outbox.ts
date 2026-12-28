@@ -34,7 +34,7 @@ export async function enqueue_all_local_data(): Promise<number> {
   type AnyRec = { id: string } & Record<string, unknown>
 
   const [
-    accounts, loans, fds, rds, card_emis, transactions,
+    accounts, loans, fds, rds, card_emis,
     income_sources, events, day_notes,
   ] = await Promise.all([
     db.accounts.toArray(),
@@ -42,7 +42,6 @@ export async function enqueue_all_local_data(): Promise<number> {
     db.fds.toArray(),
     db.rds.toArray(),
     db.cardEmis.toArray(),
-    db.transactions.toArray(),
     db.incomeSources.toArray(),
     db.events.toArray(),
     db.dayNotes.toArray(),
@@ -54,7 +53,6 @@ export async function enqueue_all_local_data(): Promise<number> {
     ['fds',           fds            as unknown as AnyRec[]],
     ['rds',           rds            as unknown as AnyRec[]],
     ['cardEmis',      card_emis      as unknown as AnyRec[]],
-    ['transactions',  transactions   as unknown as AnyRec[]],
     ['incomeSources', income_sources as unknown as AnyRec[]],
     ['events',        events         as unknown as AnyRec[]],
     ['dayNotes',      day_notes      as unknown as AnyRec[]],

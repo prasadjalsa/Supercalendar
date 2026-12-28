@@ -1,4 +1,3 @@
-import Decimal from 'decimal.js'
 import { addMonths, getDaysInMonth, format, addDays } from 'date-fns'
 import { RRule } from 'rrule'
 import {
@@ -7,7 +6,7 @@ import {
   statement_close_date, card_due_date, card_emi_close_date,
 } from './finance'
 import type {
-  Account, CreditCard, Loan, FD, RD, CardEMI, Transaction, IncomeSource,
+  Account, CreditCard, Loan, FD, RD, CardEMI, IncomeSource,
   FinancialDate, FinancialDateKind, ForecastItem,
 } from './types'
 
@@ -165,7 +164,6 @@ export function compute_forecast(
   fds: FD[],
   rds: RD[],
   _card_emis: CardEMI[],
-  all_txns: Transaction[],
   income_sources: IncomeSource[],
   today: string,
 ): ForecastItem[] {
@@ -183,30 +181,10 @@ export function compute_forecast(
   // Income sources
   for (const src of income_sources) {
     if (src.deletedAt) continue
-    if (src.type === 'fixed') {
-      const dates = rrule_dates_in_range(src.rruleString, range_start, range_end)
-      for (const d of dates) {
-        add_item(d, src.id, '', src.expectedAmount, src.name, 'fixed')
-      }
-    } else {
-      // Variable: estimate from last 6 months' income transactions matching name
-      const six_months_ago = addMonths(new Date(today), -6).toISOString().slice(0, 10)
-      const monthly_totals: Record<string, Decimal> = {}
-      for (const tx of all_txns) {
-        if (tx.type !== 'income' || tx.date < six_months_ago || tx.date > today) continue
-        if (tx.category?.toLowerCase() !== src.name.toLowerCase() &&
-            tx.note?.toLowerCase() !== src.name.toLowerCase()) continue
-        const ym = tx.date.slice(0, 7)
-        monthly_totals[ym] = (monthly_totals[ym] ?? new Decimal(0)).plus(tx.amount)
-      }
-      const totals = Object.values(monthly_totals)
-      if (totals.length >= 2) {
-        const safe_estimate = Decimal.min(...totals)
-        const dates = rrule_dates_in_range(src.rruleString, range_start, range_end)
-        for (const d of dates) {
-          add_item(d, src.id, '', safe_estimate.toFixed(2), src.name, 'estimated')
-        }
-      }
+    const dates = rrule_dates_in_range(src.rruleString, range_start, range_end)
+    const confidence: 'fixed' | 'estimated' = src.type === 'fixed' ? 'fixed' : 'estimated'
+    for (const d of dates) {
+      add_item(d, src.id, '', src.expectedAmount, src.name, confidence)
     }
   }
 
@@ -267,42 +245,6 @@ export function compute_forecast(
     if (rd.deletedAt) continue
     const mat_date = rd_maturity_date(rd)
     add_item(mat_date, rd.id, '', rd_net_maturity(rd).toFixed(2), `${rd.name} RD maturity`, 'fixed')
-  }
-
-  // Credit card bills (outflow on due date, estimated from last 3 statement cycles)
-  for (const acc of accounts) {
-    if (acc.deletedAt || acc.type !== 'credit_card') continue
-    const card = acc as CreditCard
-
-    // Find the upcoming (not-yet-closed) statement date so we can walk backwards
-    const upcoming_close = statement_close_date(today, card.statementDay)
-
-    // Average spend across the last 3 closed cycles
-    let cycle_total = 0
-    let cycle_count = 0
-    for (let k = 1; k <= 3; k++) {
-      const close      = addMonths(new Date(upcoming_close), -k).toISOString().slice(0, 10)
-      const prev_close = addMonths(new Date(close), -1).toISOString().slice(0, 10)
-      const spend      = all_txns
-        .filter(t => t.accountId === card.id && t.type === 'expense' &&
-                     t.date > prev_close && t.date <= close)
-        .reduce((s, t) => s + parseFloat(t.amount), 0)
-      if (spend > 0) { cycle_total += spend; cycle_count++ }
-    }
-    if (cycle_count === 0) continue
-    const estimated_bill = cycle_total / cycle_count
-
-    // Emit an outflow for every due date in the forecast window.
-    // Start one cycle before the upcoming close to include the already-billed
-    // statement whose due date may still be in the future.
-    let close_iter = addMonths(new Date(upcoming_close), -1)
-    for (let i = 0; i < 15; i++) {
-      const close_str = close_iter.toISOString().slice(0, 10)
-      if (close_str > range_end) break
-      const due = card_due_date(close_str, card.dueDay)
-      add_item(due, card.id, '', `-${estimated_bill.toFixed(2)}`, `${card.name} bill`, 'estimated')
-      close_iter = addMonths(close_iter, 1)
-    }
   }
 
   items.sort((a, b) => a.date.localeCompare(b.date))

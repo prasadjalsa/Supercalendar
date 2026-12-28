@@ -23,8 +23,7 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
 
   const [acct_type,     set_acct_type]     = useState<AccountType>(initial?.type ?? 'bank')
   const [name,          set_name]          = useState(initial?.name ?? '')
-  const [opening_bal,   set_opening_bal]   = useState(initial?.openingBalance ?? '0')
-  const [opening_date,  set_opening_date]  = useState(initial?.openingDate ?? today_str)
+  const [balance,       set_balance]       = useState(initial?.openingBalance ?? '0')
 
   // Credit card fields
   const cc = initial as CreditCard | null | undefined
@@ -33,9 +32,9 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
   const [due_day,        set_due_day]        = useState(String(cc?.dueDay ?? 20))
   const [interest_rate,  set_interest_rate]  = useState(cc?.interestRateMonthly ?? '')
 
-  const [error,   set_error]   = useState('')
-  const [saving,  set_saving]  = useState(false)
-  const [deleting, set_deleting] = useState(false)
+  const [error,          set_error]          = useState('')
+  const [saving,         set_saving]         = useState(false)
+  const [deleting,       set_deleting]       = useState(false)
   const [confirm_delete, set_confirm_delete] = useState(false)
 
   const is_cc = acct_type === 'credit_card'
@@ -51,8 +50,8 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
         const cc_fields: Omit<CreditCard, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'schemaVersion'> = {
           type:                acct_type,
           name:                name.trim(),
-          openingBalance:      opening_bal || '0',
-          openingDate:         opening_date,
+          openingBalance:      balance || '0',
+          openingDate:         initial?.openingDate ?? today_str,
           creditLimit:         credit_limit,
           statementDay:        Math.max(1, Math.min(28, parseInt(statement_day) || 1)),
           dueDay:              Math.max(1, Math.min(30, parseInt(due_day) || 20)),
@@ -63,6 +62,9 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
           payingAccountId:     null,
           autoPay:             false,
           rewardPoints:        0,
+          lastStatementAmount:    cc?.lastStatementAmount,
+          lastStatementPaid:      cc?.lastStatementPaid,
+          lastStatementCloseDate: cc?.lastStatementCloseDate,
         }
         record = initial
           ? { ...initial, ...cc_fields, updatedAt: new Date().toISOString() } as CreditCard
@@ -71,8 +73,8 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
         const acct_fields: Omit<Account, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'schemaVersion'> = {
           type:           acct_type,
           name:           name.trim(),
-          openingBalance: opening_bal || '0',
-          openingDate:    opening_date,
+          openingBalance: balance || '0',
+          openingDate:    initial?.openingDate ?? today_str,
         }
         record = initial
           ? { ...initial, ...acct_fields, updatedAt: new Date().toISOString() } as Account
@@ -145,28 +147,20 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Opening balance (₹)</label>
+            <label className="block text-xs font-medium text-gray-500 mb-1">
+              {is_cc ? 'Current outstanding (₹)' : 'Current balance (₹)'}
+            </label>
             <input
               type="text"
               inputMode="decimal"
-              value={opening_bal}
-              onChange={e => set_opening_bal(e.target.value)}
+              value={balance}
+              onChange={e => set_balance(e.target.value)}
               placeholder="0"
               className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {is_cc && (
-              <p className="text-xs text-gray-400 mt-1">Outstanding amount owed at the time you're adding this card.</p>
+              <p className="text-xs text-gray-400 mt-1">Total amount currently owed on this card.</p>
             )}
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">As of date</label>
-            <input
-              type="date"
-              value={opening_date}
-              onChange={e => set_opening_date(e.target.value)}
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
           </div>
 
           {is_cc && (

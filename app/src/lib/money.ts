@@ -126,40 +126,15 @@ export async function compute_balance(account_id: string): Promise<number> {
   return balance
 }
 
-// Computes balances for all non-deleted accounts in a single Dexie pass.
+// Returns the manually-set balance for each non-deleted account.
+// openingBalance is treated as the current balance — updated by the user via AccountForm
+// or inline bill-payment actions (CC cards).
 export async function compute_all_balances(): Promise<Record<string, number>> {
   const accounts = await list_accounts()
-  const all_txns = await db.transactions.filter(t => t.deletedAt === null).toArray()
-
   const balances: Record<string, number> = {}
   for (const a of accounts) {
     balances[a.id] = parseFloat(a.openingBalance) || 0
   }
-
-  const account_map = new Map(accounts.map(a => [a.id, a]))
-
-  for (const t of all_txns) {
-    const amount = parseFloat(t.amount) || 0
-    const src = account_map.get(t.accountId)
-    if (src) {
-      const is_cc = src.type === 'credit_card'
-      if (is_cc) {
-        if (t.type === 'expense' || t.type === 'transfer') balances[src.id] += amount
-        else if (t.type === 'refund' || t.type === 'cashback') balances[src.id] -= amount
-      } else {
-        if (t.type === 'income' || t.type === 'refund' || t.type === 'cashback') balances[src.id] += amount
-        else if (t.type === 'expense' || t.type === 'transfer') balances[src.id] -= amount
-      }
-    }
-    if (t.toAccountId && t.type === 'transfer') {
-      const dst = account_map.get(t.toAccountId)
-      if (dst) {
-        if (dst.type === 'credit_card') balances[dst.id] -= amount
-        else balances[dst.id] += amount
-      }
-    }
-  }
-
   return balances
 }
 

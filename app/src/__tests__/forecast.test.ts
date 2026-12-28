@@ -95,7 +95,7 @@ const TODAY = '2026-01-01'
 describe('compute_forecast — loan EMI', () => {
   it('generates one outflow per month for the loan tenure', () => {
     const loan = base_loan({ startDate: '2025-12-01', tenureMonths: 6, emiDay: 5, emiAmount: '10000' })
-    const items = compute_forecast(12, [base_account()], [loan], [], [], [], [], [], TODAY)
+    const items = compute_forecast(12, [base_account()], [loan], [], [], [], [], TODAY)
     const emi_items = items.filter(it => it.source === loan.id)
     // 6 EMI dates starting 2026-01-05 through 2026-06-05
     expect(emi_items.length).toBe(6)
@@ -107,7 +107,7 @@ describe('compute_forecast — loan EMI', () => {
   it('excludes EMIs before today and after tenure ends', () => {
     const loan = base_loan({ startDate: '2025-01-01', tenureMonths: 6 })
     // All 6 EMIs fall in 2025, before TODAY=2026-01-01 — none should appear
-    const items = compute_forecast(12, [base_account()], [loan], [], [], [], [], [], TODAY)
+    const items = compute_forecast(12, [base_account()], [loan], [], [], [], [], TODAY)
     const emi_items = items.filter(it => it.source === loan.id)
     expect(emi_items.length).toBe(0)
   })
@@ -117,7 +117,7 @@ describe('compute_forecast — FD cumulative maturity', () => {
   it('generates one inflow on the maturity date', () => {
     // FD matures 2027-01-01 (12 months from 2026-01-01)
     const fd = base_fd({ startDate: '2026-01-01', tenureMonths: 12 })
-    const items = compute_forecast(12, [base_account()], [], [fd], [], [], [], [], TODAY)
+    const items = compute_forecast(12, [base_account()], [], [fd], [], [], [], TODAY)
     const fd_items = items.filter(it => it.source === fd.id)
     expect(fd_items.length).toBe(1)
     expect(fd_items[0].date).toBe('2027-01-01')
@@ -130,7 +130,7 @@ describe('compute_forecast — FD cumulative maturity', () => {
 describe('compute_forecast — RD', () => {
   it('generates 12 monthly outflows and 1 maturity inflow', () => {
     const rd = base_rd()
-    const items = compute_forecast(13, [base_account()], [], [], [rd], [], [], [], TODAY)
+    const items = compute_forecast(13, [base_account()], [], [], [rd], [], [], TODAY)
     const outflows = items.filter(it => it.source === rd.id && parseFloat(it.amount) < 0)
     const inflows  = items.filter(it => it.source === rd.id && parseFloat(it.amount) > 0)
     // 12 scheduled debit installments (2026-02-01 through 2027-01-01)
@@ -145,7 +145,7 @@ describe('compute_forecast — RD', () => {
 describe('compute_forecast — fixed income source', () => {
   it('generates monthly inflows on the correct day', () => {
     const src = base_income_source({ rruleString: 'FREQ=MONTHLY;BYMONTHDAY=1' })
-    const items = compute_forecast(3, [base_account()], [], [], [], [], [], [src], TODAY)
+    const items = compute_forecast(3, [base_account()], [], [], [], [], [src], TODAY)
     const src_items = items.filter(it => it.source === src.id)
     expect(src_items.length).toBe(3)
     expect(src_items[0].date).toBe('2026-02-01')

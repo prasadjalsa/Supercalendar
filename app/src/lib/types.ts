@@ -94,6 +94,10 @@ export interface CreditCard extends Account {
   payingAccountId: string | null
   autoPay: boolean
   rewardPoints: number
+  // Statement tracking — updated manually when each bill is received/paid
+  lastStatementAmount?: string      // amount billed on the last closed statement
+  lastStatementPaid?: string        // amount paid so far on the last statement
+  lastStatementCloseDate?: string   // close date of the last entered statement (YYYY-MM-DD)
 }
 
 export interface LoanPrepayment {

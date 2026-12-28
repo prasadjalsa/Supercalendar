@@ -1,10 +1,16 @@
 /// <reference lib="webworker" />
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching'
+import { clientsClaim } from 'workbox-core'
 import { initializeApp } from 'firebase/app'
 import { getMessaging, onBackgroundMessage } from 'firebase/messaging/sw'
 
 // vite-plugin-pwa injects the precache manifest here at build time
 declare let self: ServiceWorkerGlobalScope & { __WB_MANIFEST: unknown[] }
+
+// Take control immediately when a new SW version installs, so users see the
+// latest app bundle without needing to close all tabs first.
+self.skipWaiting()
+clientsClaim()
 
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()

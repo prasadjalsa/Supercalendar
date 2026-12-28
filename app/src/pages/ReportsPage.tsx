@@ -8,7 +8,7 @@ import {
 import {
   list_accounts, compute_all_balances,
   list_loans, list_fds, list_rds, list_card_emis,
-  list_all_transactions, list_income_sources,
+  list_income_sources,
 } from '../lib/money'
 import { compute_forecast, monthly_summary } from '../lib/forecast'
 import type { MonthSummary } from '../lib/forecast'
@@ -59,14 +59,13 @@ export function ReportsPage() {
   async function load_forecast() {
     set_loading(true)
     try {
-      const [acc, balances, loans, fds, rds, emis, txns, sources] = await Promise.all([
+      const [acc, balances, loans, fds, rds, emis, sources] = await Promise.all([
         list_accounts(),
         compute_all_balances(),
         list_loans(),
         list_fds(),
         list_rds(),
         list_card_emis(),
-        list_all_transactions(),
         list_income_sources(),
       ])
 
@@ -78,7 +77,7 @@ export function ReportsPage() {
       set_total_balance(agg_balance)
 
       const forecast_items = compute_forecast(
-        12, acc, loans, fds, rds, emis, txns, sources, today_str,
+        12, acc, loans, fds, rds, emis, sources, today_str,
       )
 
       // Merge in what-if items
