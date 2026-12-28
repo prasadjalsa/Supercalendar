@@ -172,17 +172,17 @@ export function build_task_reminders(
   return result
 }
 
-// Schedules a nag notification for each active task that fires today and is not yet done.
-// The nag fires at `nag_time` (HH:MM, local); re-scheduled each day until task is marked done.
+// If any active tasks were not completed today, schedules a carry-over reminder
+// for tomorrow morning at `reminder_time` (HH:MM). Re-scheduled each day until done.
 export function build_task_nag_reminders(
   tasks: Task[],
   done_ids: Set<string>,
-  nag_time: string,
+  reminder_time: string,
   today: Date,
 ): UpcomingReminder[] {
-  const today_str = format(today, 'yyyy-MM-dd')
-  const nag_fire  = new Date(`${today_str}T${nag_time}:00`)
-  if (nag_fire <= today) return []  // nag time already passed today
+  const today_str    = format(today, 'yyyy-MM-dd')
+  const tomorrow_str = format(addDays(today, 1), 'yyyy-MM-dd')
+  const nag_fire     = new Date(`${tomorrow_str}T${reminder_time}:00`)
 
   const result: UpcomingReminder[] = []
 
@@ -204,9 +204,9 @@ export function build_task_nag_reminders(
     if (!fires_today) continue
 
     result.push({
-      event_id: `task_nag_${task.id}_${today_str}`,
-      title:    'Pending task',
-      body:     `"${task.title}" is not yet completed today.`,
+      event_id: `task_carry_${task.id}_${today_str}`,
+      title:    'Undone task',
+      body:     `"${task.title}" wasn't completed yesterday.`,
       fire_at:  nag_fire,
     })
   }

@@ -94,7 +94,7 @@ async function schedule_task_nag_reminders(uid: string, data_key: CryptoKey): Pr
     const done_ids = new Set(
       active.filter((_, i) => log_results[i]?.status === 'done').map(t => t.id)
     )
-    const nags = build_task_nag_reminders(active, done_ids, settings.taskNagTime, today)
+    const nags = build_task_nag_reminders(active, done_ids, settings.reminderTime, today)
     if (nags.length > 0) {
       await schedule_reminder_jobs(uid, data_key, nags)
     }

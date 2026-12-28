@@ -214,18 +214,7 @@ export function SettingsPage() {
                 onChange={e => handleChange({ reminderTime: e.target.value })}
               />
               <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                Financial reminders (loans, bills, etc.) fire at this time
-              </p>
-            </Field>
-            <Field label="Task nag time">
-              <input
-                type="time"
-                className="input w-full mt-1"
-                value={settings.taskNagTime}
-                onChange={e => handleChange({ taskNagTime: e.target.value })}
-              />
-              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                If a task isn't done by this time, you'll get a reminder
+                Financial reminders and undone task alerts fire at this time
               </p>
             </Field>
           </>

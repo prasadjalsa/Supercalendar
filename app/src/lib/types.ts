@@ -354,9 +354,8 @@ export interface AppSettings {
   setupWizardDone: boolean
   notificationsEnabled: boolean
   defaultReminderOffsets: number[]  // minutes before event
-  reminderHorizonDays: number       // how far ahead to schedule reminder jobs (7/14/30/60)
-  reminderTime: string              // HH:MM — time-of-day for financial reminder notifications
-  taskNagTime: string               // HH:MM — nag time for tasks not done by this hour
+  reminderHorizonDays: number              // how far ahead to schedule reminder jobs (7/14/30/60)
+  reminderTime: string                     // HH:MM — time-of-day for all reminder notifications
 }
 
 // ── Notifications / devices ───────────────────────────────────────────────────
