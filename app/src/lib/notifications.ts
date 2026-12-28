@@ -1,11 +1,12 @@
 import { getToken, onMessage } from 'firebase/messaging'
-import { doc, setDoc, getDoc, collection, getDocs, query, where, updateDoc } from 'firebase/firestore'
+import { doc, setDoc, getDoc, deleteDoc, collection, getDocs, query, where, updateDoc } from 'firebase/firestore'
 import { get_messaging, remote_db } from './firebase'
 import { encrypt_json, decrypt_json } from './crypto'
 import { getSettings } from './settings'
 import type { ReminderJob } from './types'
 import { classify_job } from './reminder_utils'
 import type { UpcomingReminder } from './calendar'
+import { addDays } from 'date-fns'
 
 const LS_DEVICE_ID = 'sc_device_id'
 
@@ -222,6 +223,19 @@ export async function schedule_reminder_jobs(
     const { c, iv } = await encrypt_json({ title: r.title, body: r.body }, data_key)
     await setDoc(job_ref, { id: job_id, fireAt: r.fire_at.toISOString(), sentAt: null, iv, ciphertext: c })
   }
+}
+
+// Deletes the carry-over reminder job for a task when it is marked done today,
+// so the notification doesn't fire tomorrow morning for an already-done task.
+export async function cancel_task_carry_reminder(uid: string, task_id: string): Promise<void> {
+  try {
+    const settings     = await getSettings()
+    const tomorrow_str = addDays(new Date(), 1).toISOString().slice(0, 10)
+    const fire_at      = new Date(`${tomorrow_str}T${settings.reminderTime}:00`)
+    const event_id     = `task_carry_${task_id}_${tomorrow_str}`
+    const job_id       = `${event_id}_${fire_at.getTime()}`
+    await deleteDoc(doc(remote_db, 'users', uid, 'reminderJobs', job_id))
+  } catch { /* non-fatal */ }
 }
 
 // ── Notification display ──────────────────────────────────────────────────────

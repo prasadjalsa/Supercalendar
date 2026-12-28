@@ -7,7 +7,7 @@ import {
   list_tasks, save_task_log, list_task_logs_for_task, get_task_log,
   tasks_due_on, task_streak, build_task_reminders, repeat_description, new_task_log,
 } from '../lib/tasks'
-import { schedule_reminder_jobs } from '../lib/notifications'
+import { schedule_reminder_jobs, cancel_task_carry_reminder } from '../lib/notifications'
 import { TaskForm } from '../components/TaskForm'
 import type { Task, TaskLog } from '../lib/types'
 
@@ -67,6 +67,7 @@ export function TasksPage() {
     set_saving(task.id)
     try {
       await save_task_log(new_task_log(task.id, today_str, status))
+      if (status === 'done' && uid) void cancel_task_carry_reminder(uid, task.id)
       await load_data()
     } finally {
       set_saving(null)

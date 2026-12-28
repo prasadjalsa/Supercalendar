@@ -6,7 +6,7 @@ import {
 } from 'date-fns'
 import { NotificationPrompt } from '../components/NotificationPrompt'
 import { EventForm } from '../components/EventForm'
-import { schedule_reminder_jobs } from '../lib/notifications'
+import { schedule_reminder_jobs, cancel_task_carry_reminder } from '../lib/notifications'
 import {
   list_events_for_month, list_events_for_date,
   get_day_note, save_day_note_text, delete_event_local,
@@ -395,6 +395,9 @@ export function CalendarPage() {
     set_log_saving(task.id)
     try {
       await save_task_log(new_task_log(task.id, selected_date, status))
+      if (status === 'done' && selected_date === today_str && uid) {
+        void cancel_task_carry_reminder(uid, task.id)
+      }
       const logs = await db.taskLogs
         .where('taskId').anyOf(tasks.map(t => t.id))
         .filter(r => r.date === selected_date && r.deletedAt === null)

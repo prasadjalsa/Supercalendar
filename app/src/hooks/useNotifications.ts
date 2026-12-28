@@ -13,7 +13,7 @@ import {
   list_insurances, list_bills, list_subscriptions,
 } from '../lib/money'
 import { build_financial_reminders } from '../lib/financial_reminders'
-import { list_tasks, get_task_log, build_task_carry_reminders } from '../lib/tasks'
+import { list_tasks, list_task_logs_for_task, build_task_carry_reminders } from '../lib/tasks'
 import { getSettings } from '../lib/settings'
 import { format } from 'date-fns'
 
@@ -86,17 +86,30 @@ async function schedule_financial_reminders(uid: string, data_key: CryptoKey): P
 
 async function schedule_task_nag_reminders(uid: string, data_key: CryptoKey): Promise<void> {
   try {
-    const today     = new Date()
-    const today_str = format(today, 'yyyy-MM-dd')
+    const today = new Date()
     const [settings, tasks] = await Promise.all([getSettings(), list_tasks()])
     const active = tasks.filter(t => t.active)
-    const log_results = await Promise.all(active.map(t => get_task_log(t.id, today_str)))
-    const done_ids = new Set(
-      active.filter((_, i) => log_results[i]?.status === 'done').map(t => t.id)
+
+    // Fetch all logs per task at once, then build done-dates map
+    const all_logs = await Promise.all(active.map(t => list_task_logs_for_task(t.id)))
+    const done_dates_map = new Map<string, Set<string>>()
+    active.forEach((task, i) => {
+      done_dates_map.set(
+        task.id,
+        new Set(all_logs[i].filter(l => l.status === 'done').map(l => l.date)),
+      )
+    })
+
+    // Check today + previous 6 days
+    const dates_to_check = Array.from({ length: 7 }, (_, i) =>
+      format(addDays(today, -i), 'yyyy-MM-dd'),
     )
-    const nags = build_task_carry_reminders(active, done_ids, settings.reminderTime, today)
-    if (nags.length > 0) {
-      await schedule_reminder_jobs(uid, data_key, nags)
+
+    const carries = build_task_carry_reminders(
+      active, done_dates_map, dates_to_check, settings.reminderTime, today,
+    )
+    if (carries.length > 0) {
+      await schedule_reminder_jobs(uid, data_key, carries)
     }
   } catch { /* non-fatal */ }
 }

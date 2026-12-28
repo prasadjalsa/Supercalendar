@@ -172,41 +172,50 @@ export function build_task_reminders(
   return result
 }
 
-// For each active task not completed today, schedules an individual reminder
-// for tomorrow at `reminder_time` (HH:MM). Re-scheduled each day until done.
+// For each active task still undone today, schedules one notification for
+// tomorrow at `reminder_time`. The body shows how many days it's been pending.
+// `dates_to_check[0]` must be today; the rest are previous days (oldest last).
 export function build_task_carry_reminders(
   tasks: Task[],
-  done_ids: Set<string>,
+  done_dates_map: Map<string, Set<string>>,
+  dates_to_check: string[],
   reminder_time: string,
   today: Date,
 ): UpcomingReminder[] {
-  const today_str    = format(today, 'yyyy-MM-dd')
   const tomorrow_str = format(addDays(today, 1), 'yyyy-MM-dd')
   const fire_at      = new Date(`${tomorrow_str}T${reminder_time}:00`)
-
   const result: UpcomingReminder[] = []
 
   for (const task of tasks) {
     if (!task.active) continue
-    if (done_ids.has(task.id)) continue
+    const done_dates = done_dates_map.get(task.id) ?? new Set<string>()
 
-    const fires_today = (() => {
+    const task_due_on = (date_str: string) => {
       if (task.rruleString === null) return true
       try {
         const rule   = RRule.fromString(task.rruleString)
-        const start  = new Date(today_str + 'T00:00:00Z')
-        const end    = new Date(today_str + 'T23:59:59Z')
+        const start  = new Date(date_str + 'T00:00:00Z')
+        const end    = new Date(date_str + 'T23:59:59Z')
         const ranged = new RRule({ ...rule.origOptions, dtstart: start })
         return ranged.between(start, end, true).length > 0
       } catch { return false }
-    })()
+    }
 
-    if (!fires_today) continue
+    // Skip entirely if today is already done or task wasn't due today
+    const today_str = dates_to_check[0]
+    if (done_dates.has(today_str) || !task_due_on(today_str)) continue
+
+    // Count how many recent days were also undone (today + previous)
+    let pending_days = 0
+    for (const date_str of dates_to_check) {
+      if (!task_due_on(date_str) || done_dates.has(date_str)) break
+      pending_days++
+    }
 
     result.push({
-      event_id: `task_carry_${task.id}_${today_str}`,
+      event_id: `task_carry_${task.id}_${tomorrow_str}`,
       title:    task.title,
-      body:     'Still pending from yesterday.',
+      body:     pending_days <= 1 ? 'Still pending.' : `Pending for ${pending_days} days.`,
       fire_at,
     })
   }
