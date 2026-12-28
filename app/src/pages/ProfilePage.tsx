@@ -6,7 +6,7 @@ import {
   sign_out, generate_invite, list_invites, list_members,
   get_local_name, update_profile_name, withdraw_invite, remove_member,
 } from '../lib/auth'
-import { loadDemoData } from '../lib/demo'
+import { loadDemoData, clearDemoData, hasDemoData } from '../lib/demo'
 import { useAuth } from '../contexts/AuthContext'
 import {
   list_accounts, delete_account, compute_all_balances,
@@ -79,7 +79,8 @@ export function ProfilePage() {
   const [import_msg, set_import_msg] = useState('')
 
   const [demo_loading, set_demo_loading] = useState(false)
-  const [demo_msg, set_demo_msg] = useState('')
+  const [demo_msg,     set_demo_msg]     = useState('')
+  const [has_demo,     set_has_demo]     = useState(false)
 
   // Finance section state
   const [fin_accounts,       set_fin_accounts]       = useState<(Account | CreditCard)[]>([])
@@ -108,6 +109,7 @@ export function ProfilePage() {
 
   useEffect(() => {
     load_finance()
+    hasDemoData().then(set_has_demo)
   }, [])
 
   async function load_finance() {
@@ -226,9 +228,27 @@ export function ProfilePage() {
     set_demo_msg('')
     try {
       await loadDemoData()
+      set_has_demo(true)
+      await load_finance()
       set_demo_msg('Demo data loaded! Browse the app to see it.')
     } catch (e) {
       set_demo_msg('Error loading demo data.')
+      console.error(e)
+    } finally {
+      set_demo_loading(false)
+    }
+  }
+
+  async function handle_clear_demo() {
+    set_demo_loading(true)
+    set_demo_msg('')
+    try {
+      await clearDemoData()
+      set_has_demo(false)
+      await load_finance()
+      set_demo_msg('Demo data removed.')
+    } catch (e) {
+      set_demo_msg('Error clearing demo data.')
       console.error(e)
     } finally {
       set_demo_loading(false)
@@ -728,13 +748,23 @@ export function ProfilePage() {
       </Section>
 
       <Section title="Demo">
-        <button
-          onClick={handle_demo}
-          disabled={demo_loading}
-          className="w-full text-sm font-medium text-indigo-600 py-2 disabled:opacity-50"
-        >
-          {demo_loading ? 'Loading…' : 'Load demo data'}
-        </button>
+        {has_demo ? (
+          <button
+            onClick={handle_clear_demo}
+            disabled={demo_loading}
+            className="w-full text-sm font-medium text-red-500 py-2 disabled:opacity-50"
+          >
+            {demo_loading ? 'Clearing…' : 'Clear demo data'}
+          </button>
+        ) : (
+          <button
+            onClick={handle_demo}
+            disabled={demo_loading}
+            className="w-full text-sm font-medium text-indigo-600 py-2 disabled:opacity-50"
+          >
+            {demo_loading ? 'Loading…' : 'Load demo data'}
+          </button>
+        )}
         {demo_msg && <p className="text-xs text-gray-500 mt-1">{demo_msg}</p>}
       </Section>
     </div>
