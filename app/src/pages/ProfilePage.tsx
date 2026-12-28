@@ -315,6 +315,8 @@ export function ProfilePage() {
       set_advancing_id(null)
     }
   }
+
+  async function handle_save_name() {
     if (name_input.trim().length < 2) {
       set_name_error('Name must be at least 2 characters.')
       return

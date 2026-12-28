@@ -36,6 +36,8 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
   useEffect(() => {
     list_accounts().then(accs => set_accounts(accs.filter(a => !a.deletedAt))).catch(() => undefined)
   }, [])
+
+  async function handle_save() {
     if (!name.trim()) { set_error('Name is required.'); return }
     if (!bank.trim()) { set_error('Bank is required.'); return }
     const amount = parseFloat(installment)
