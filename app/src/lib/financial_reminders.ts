@@ -42,7 +42,7 @@ export function build_financial_reminders(
 
   // ── Loans — upcoming EMI dates ───────────────────────────────────────────
   for (const loan of data.loans) {
-    if (loan.deletedAt || loan.notifyDaysBefore === null) continue
+    if (loan.deletedAt || loan.notifyDaysBefore == null) continue
     const elapsed = Math.max(0, Math.floor(
       (now.getTime() - new Date(loan.startDate).getTime()) / (30.44 * 86_400_000)
     ))
@@ -62,7 +62,7 @@ export function build_financial_reminders(
 
   // ── FDs — maturity date ───────────────────────────────────────────────────
   for (const fd of data.fds) {
-    if (fd.deletedAt || fd.notifyDaysBefore === null) continue
+    if (fd.deletedAt || fd.notifyDaysBefore == null) continue
     const maturity = fd_maturity_date(fd)
     const fire = fire_at(maturity, fd.notifyDaysBefore, reminder_time)
     if (in_window(fire, now, horizon)) {
@@ -77,7 +77,7 @@ export function build_financial_reminders(
 
   // ── RDs — next scheduled debit ────────────────────────────────────────────
   for (const rd of data.rds) {
-    if (rd.deletedAt || rd.notifyDaysBefore === null) continue
+    if (rd.deletedAt || rd.notifyDaysBefore == null) continue
     const next_inst = rd.installments.find(
       i => (i.status === 'scheduled' || i.status === 'shifted') &&
            new Date(i.date) > now
@@ -96,7 +96,7 @@ export function build_financial_reminders(
 
   // ── RD maturity ───────────────────────────────────────────────────────────
   for (const rd of data.rds) {
-    if (rd.deletedAt || rd.notifyDaysBefore === null) continue
+    if (rd.deletedAt || rd.notifyDaysBefore == null) continue
     const maturity = rd_maturity_date(rd)
     const fire = fire_at(maturity, rd.notifyDaysBefore, reminder_time)
     if (in_window(fire, now, horizon)) {
@@ -111,7 +111,7 @@ export function build_financial_reminders(
 
   // ── Investments (SIP) — next debit day ───────────────────────────────────
   for (const inv of data.investments) {
-    if (inv.deletedAt || inv.notifyDaysBefore === null) continue
+    if (inv.deletedAt || inv.notifyDaysBefore == null) continue
     if (inv.type !== 'sip' || !inv.sipDay) continue
     const next_due = next_day_of_month(inv.sipDay, now)
     const fire = fire_at(next_due.toISOString().slice(0, 10), inv.notifyDaysBefore, reminder_time)
@@ -127,7 +127,7 @@ export function build_financial_reminders(
 
   // ── Insurance — next due date ─────────────────────────────────────────────
   for (const ins of data.insurances) {
-    if (ins.deletedAt || ins.notifyDaysBefore === null) continue
+    if (ins.deletedAt || ins.notifyDaysBefore == null) continue
     const fire = fire_at(ins.nextDueDate, ins.notifyDaysBefore, reminder_time)
     if (in_window(fire, now, horizon)) {
       result.push({
@@ -141,7 +141,7 @@ export function build_financial_reminders(
 
   // ── Bills — next due date based on cycle ─────────────────────────────────
   for (const bill of data.bills) {
-    if (bill.deletedAt || bill.notifyDaysBefore === null) continue
+    if (bill.deletedAt || bill.notifyDaysBefore == null) continue
     if (!bill.dueDay) continue
 
     const next_due = next_day_of_month(bill.dueDay, now)
@@ -171,7 +171,7 @@ export function build_financial_reminders(
 
   // ── Subscriptions — next renewal ─────────────────────────────────────────
   for (const sub of data.subscriptions) {
-    if (sub.deletedAt || sub.notifyDaysBefore === null) continue
+    if (sub.deletedAt || sub.notifyDaysBefore == null) continue
     let renewal = new Date(sub.renewalDate + 'T00:00:00')
 
     // Advance renewal to the next upcoming date
