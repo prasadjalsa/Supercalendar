@@ -175,27 +175,24 @@ export function build_task_reminders(
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 // Returns a human-readable description of the repeat schedule.
+// Uses string matching rather than rrule option inspection to avoid type issues
+// with the rrule library's Weekday/WeekdayStr union.
 export function repeat_description(rrule_str: string | null): string {
   if (rrule_str === null) return 'Every day'
   if (rrule_str === 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR') return 'Weekdays'
-  try {
-    const rule = RRule.fromString(rrule_str)
-    if (rule.origOptions.freq === RRule.DAILY)   return 'Every day'
-    if (rule.origOptions.freq === RRule.WEEKLY)  {
-      const days = rule.origOptions.byweekday
-      if (!days) return 'Weekly'
-      const names = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
-      const day_nums = Array.isArray(days) ? days.map(d => typeof d === 'number' ? d : d.weekday) : [typeof days === 'number' ? days : (days as {weekday: number}).weekday]
-      return day_nums.map(n => names[n]).join(', ')
+  if (rrule_str.startsWith('FREQ=DAILY')) return 'Every day'
+  if (rrule_str.startsWith('FREQ=WEEKLY;BYDAY=')) {
+    const byday = rrule_str.split('BYDAY=')[1]?.split(';')[0] ?? ''
+    const name_map: Record<string, string> = {
+      MO: 'Mon', TU: 'Tue', WE: 'Wed', TH: 'Thu', FR: 'Fri', SA: 'Sat', SU: 'Sun',
     }
-    if (rule.origOptions.freq === RRule.MONTHLY) {
-      const dom = rule.origOptions.bymonthday
-      if (dom) return `Monthly on ${Array.isArray(dom) ? dom[0] : dom}`
-    }
-    return 'Custom'
-  } catch {
-    return 'Custom'
+    return byday.split(',').map(d => name_map[d] ?? d).join(', ')
   }
+  if (rrule_str.startsWith('FREQ=MONTHLY;BYMONTHDAY=')) {
+    const dom = rrule_str.split('BYMONTHDAY=')[1]?.split(';')[0] ?? ''
+    return `Monthly on ${dom}`
+  }
+  return 'Custom'
 }
 
 export function new_task_log(task_id: string, date: string, status: 'done' | 'skipped'): TaskLog {
