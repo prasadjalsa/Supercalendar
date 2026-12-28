@@ -59,6 +59,23 @@ export function SettingsPage() {
         {saved && <span className="ml-auto text-xs text-green-600 font-medium">Saved</span>}
       </div>
 
+      <Field label="Theme">
+        <div className="flex gap-1 bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
+          {(['light', 'system', 'dark'] as const).map(t => (
+            <button
+              key={t}
+              onClick={() => handleChange({ theme: t })}
+              className={`flex-1 text-xs font-medium py-1.5 rounded-lg transition-colors capitalize
+                ${settings.theme === t
+                  ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm'
+                  : 'text-gray-500 dark:text-gray-400'}`}
+            >
+              {t === 'light' ? 'Light' : t === 'dark' ? 'Dark' : 'System'}
+            </button>
+          ))}
+        </div>
+      </Field>
+
       <Field label="Currency symbol">
         <input
           className="input"

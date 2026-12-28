@@ -16,6 +16,7 @@ import { useAuth } from './contexts/AuthContext'
 import { useOutboxSync } from './hooks/useOutboxSync'
 import { useNotifications } from './hooks/useNotifications'
 import { useBillingReminders } from './hooks/useBillingReminders'
+import { useTheme } from './hooks/useTheme'
 import { IosInstallPrompt } from './components/IosInstallPrompt'
 import { BillingReminderBanner } from './components/BillingReminderBanner'
 
@@ -38,6 +39,7 @@ function ProtectedApp() {
   const sync_status = useOutboxSync()
   const { reminders, dismiss } = useBillingReminders()
   useNotifications()
+  useTheme()
 
   if (loading) {
     return (

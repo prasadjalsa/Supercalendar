@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dateFormat: 'dd/MM/yyyy',
   country: 'IN',
   timezone: 'Asia/Kolkata',
+  theme: 'system',
   quietHoursEnabled: false,
   quietHoursStart: '22:00',
   quietHoursEnd: '07:00',

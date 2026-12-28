@@ -342,6 +342,7 @@ export interface AppSettings {
   weekStart: 0 | 1          // 0=Sunday, 1=Monday
   dateFormat: string
   country: string
+  theme: 'system' | 'light' | 'dark'
   timezone: string           // IANA zone, e.g. 'Asia/Kolkata'
   quietHoursEnabled: boolean
   quietHoursStart: string   // HH:MM
