@@ -60,6 +60,8 @@ export function compute_financial_dates(
   rds: RD[],
   card_emis: CardEMI[],
   bills: Bill[] = [],
+  investments: Investment[] = [],
+  income_sources: IncomeSource[] = [],
 ): FinancialDate[] {
   const results: FinancialDate[] = []
 
@@ -172,6 +174,30 @@ export function compute_financial_dates(
         add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId)
       }
       d = addMonths(d, 1)
+    }
+  }
+
+  // SIP debits
+  for (const inv of investments) {
+    if (inv.deletedAt || inv.type !== 'sip' || !inv.sipDay || !inv.monthlyAmount) continue
+    const range_start_d = new Date(range_start)
+    let d = new Date(range_start_d.getFullYear(), range_start_d.getMonth(), 1)
+    for (let i = 0; i < 15; i++) {
+      const date = clamp_to_month(d.getFullYear(), d.getMonth(), inv.sipDay)
+      if (date > range_end) break
+      if (date >= range_start) {
+        add(date, 'sip', inv.id, inv.monthlyAmount, `${inv.name} SIP`, inv.accountId ?? '')
+      }
+      d = addMonths(d, 1)
+    }
+  }
+
+  // Income dates
+  for (const src of income_sources) {
+    if (src.deletedAt) continue
+    const dates = rrule_dates_in_range(src.rruleString, range_start, range_end)
+    for (const date of dates) {
+      add(date, 'income', src.id, src.expectedAmount, src.name, '')
     }
   }
 

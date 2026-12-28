@@ -110,6 +110,7 @@ const FIN_REMINDER_OFFSETS: Partial<Record<FinancialDateKind, number>> = {
   fd_maturity:   10080,  // 7 days before
   rd_maturity:   10080,
   sip:            1440,
+  income:            0,  // notify on the day itself
 }
 
 export function build_financial_reminders(

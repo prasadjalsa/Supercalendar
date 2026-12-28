@@ -391,7 +391,7 @@ export interface OutboxItem {
 export type FinancialDateKind =
   | 'rd_debit' | 'loan_emi' | 'card_emi' | 'card_statement' | 'card_due'
   | 'fd_maturity' | 'rd_maturity' | 'bill_due' | 'subscription_renewal'
-  | 'insurance_premium' | 'sip' | 'yearly_expense'
+  | 'insurance_premium' | 'sip' | 'yearly_expense' | 'income'
 
 export type FinancialDateStatus = 'expected' | 'confirmed' | 'paid' | 'missed'
 

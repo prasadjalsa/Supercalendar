@@ -20,6 +20,7 @@ import { db, live } from '../lib/db'
 import { useAuth } from '../contexts/AuthContext'
 import {
   list_accounts, list_loans, list_fds, list_rds, list_card_emis, list_bills,
+  list_investments, list_income_sources,
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
@@ -48,6 +49,7 @@ const FIN_DATE_LABELS: Record<string, string> = {
   rd_maturity:     'RD matures',
   bill_due:        'Bill due',
   sip:             'SIP debit',
+  income:          'Income',
 }
 
 // Human-readable group name for financial date kinds in "type" grouping
@@ -61,6 +63,7 @@ const FIN_KIND_GROUP: Partial<Record<FinancialDateKind, string>> = {
   rd_maturity:     'RD Maturities',
   bill_due:        'Bills',
   sip:             'SIP Debits',
+  income:          'Income',
 }
 
 const PRIORITY_DOT: Record<string, string> = {
@@ -71,7 +74,7 @@ const PRIORITY_DOT: Record<string, string> = {
 
 // Recurring kinds — only show next occurrence in list view
 const RECURRING_KINDS = new Set<FinancialDateKind>([
-  'loan_emi', 'rd_debit', 'card_due', 'card_statement', 'card_emi', 'bill_due', 'sip',
+  'loan_emi', 'rd_debit', 'card_due', 'card_statement', 'card_emi', 'bill_due', 'sip', 'income',
 ])
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -131,10 +134,11 @@ export function CalendarPage() {
     set_month_events(events)
 
     try {
-      const [acc, loans, fds, rds, emis, bills] = await Promise.all([
+      const [acc, loans, fds, rds, emis, bills, investments, income_sources] = await Promise.all([
         list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
+        list_investments(), list_income_sources(),
       ])
-      const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis, bills)
+      const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources)
       const fmap: Record<string, FinancialDate[]> = {}
       for (const fd of fin) {
         fmap[fd.date] = [...(fmap[fd.date] ?? []), fd]
@@ -175,10 +179,11 @@ export function CalendarPage() {
         const today = new Date()
         const range_end = addDays(today, 14).toISOString().slice(0, 10)
         const range_start_str = today_str
-        const [acc, loans, fds, rds, emis, bills] = await Promise.all([
+        const [acc, loans, fds, rds, emis, bills, investments, income_sources] = await Promise.all([
           list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
+          list_investments(), list_income_sources(),
         ])
-        const fin = compute_financial_dates(range_start_str, range_end, acc, loans, fds, rds, emis, bills)
+        const fin = compute_financial_dates(range_start_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources)
         const event_reminders = build_upcoming_reminders(await live(db.events).toArray(), today, 14)
         const fin_reminders   = build_financial_reminders(fin, today, 14)
         void schedule_reminder_jobs(uid, data_key, [...event_reminders, ...fin_reminders])
@@ -195,9 +200,10 @@ export function CalendarPage() {
     set_list_loading(true)
     try {
       const range_end = addMonths(new Date(), 12).toISOString().slice(0, 10)
-      const [acc, loans, fds, rds, emis, bills, all_events, all_tasks] = await Promise.all([
+      const [acc, loans, fds, rds, emis, bills, all_events, all_tasks, investments, income_sources] = await Promise.all([
         list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
         live(db.events).toArray(), list_tasks(),
+        list_investments(), list_income_sources(),
       ])
 
       // Build account name lookup
@@ -206,7 +212,7 @@ export function CalendarPage() {
       set_acc_name_map(name_map)
 
       // Financial dates: deduplicate recurring to next occurrence only
-      const fin_all = compute_financial_dates(today_str, range_end, acc, loans, fds, rds, emis, bills)
+      const fin_all = compute_financial_dates(today_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources)
       const seen_recurring = new Set<string>()
       const fin_items: ListItem[] = []
       for (const f of fin_all) {
@@ -439,16 +445,21 @@ export function CalendarPage() {
           <div className="mb-4">
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Financial</p>
             <div className="space-y-1.5">
-              {(fin_dates_map[selected_date] ?? []).map((fd, i) => (
-                <div key={i} className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-xl px-3 py-2.5">
-                  <p className="text-sm text-gray-700">{fd.label || FIN_DATE_LABELS[fd.kind] || fd.kind}</p>
-                  {fd.amount && fd.amount !== '0' && (
-                    <p className="text-sm font-semibold text-amber-700">
-                      ₹{parseFloat(fd.amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                    </p>
-                  )}
-                </div>
-              ))}
+              {(fin_dates_map[selected_date] ?? []).map((fd, i) => {
+                const is_income = fd.kind === 'income'
+                return (
+                  <div key={i} className={`flex items-center justify-between rounded-xl px-3 py-2.5 border ${
+                    is_income ? 'bg-green-50 border-green-100' : 'bg-amber-50 border-amber-100'
+                  }`}>
+                    <p className="text-sm text-gray-700">{fd.label || FIN_DATE_LABELS[fd.kind] || fd.kind}</p>
+                    {fd.amount && fd.amount !== '0' && (
+                      <p className={`text-sm font-semibold ${is_income ? 'text-green-700' : 'text-amber-700'}`}>
+                        {is_income ? '+' : ''}₹{parseFloat(fd.amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      </p>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
         )}
