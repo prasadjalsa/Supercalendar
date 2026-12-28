@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { newRecord } from '../lib/db'
 import { save_bill } from '../lib/money'
 import { useSettings } from '../hooks/useSettings'
-import type { Bill } from '../lib/types'
+import type { Bill, BillCycle } from '../lib/types'
 
 interface BillFormProps {
   initial?: Bill | null
@@ -19,6 +19,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
   const [amount,       set_amount]       = useState(initial?.amount ?? '')
   const [is_estimated, set_is_estimated] = useState(initial?.isEstimated ?? false)
   const [due_day,      set_due_day]      = useState(String(initial?.dueDay ?? 1))
+  const [cycle,        set_cycle]        = useState<BillCycle>(initial?.cycle ?? 'monthly')
   const [auto_debit,   set_auto_debit]   = useState(initial?.autoDebit ?? false)
 
   const [error,          set_error]          = useState('')
@@ -41,6 +42,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
         amount:        String(amt),
         isEstimated:   is_estimated,
         dueDay:        day,
+        cycle,
         rruleString:   null,
         accountId:     initial?.accountId ?? '',
         autoDebit:     auto_debit,
@@ -116,6 +118,22 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
                 max="28"
                 className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Billing cycle</label>
+            <div className="flex gap-1 bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
+              {(['monthly', 'quarterly', 'half_yearly', 'yearly'] as BillCycle[]).map(c => (
+                <button
+                  key={c}
+                  onClick={() => set_cycle(c)}
+                  className={`flex-1 text-xs font-medium py-1.5 rounded-lg transition-colors
+                    ${cycle === c ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm' : 'text-gray-500 dark:text-gray-400'}`}
+                >
+                  {c === 'monthly' ? 'Monthly' : c === 'quarterly' ? 'Quarterly' : c === 'half_yearly' ? 'Half-yearly' : 'Yearly'}
+                </button>
+              ))}
             </div>
           </div>
 

@@ -271,11 +271,14 @@ export interface BillMonthStatus {
   paidDate: string | null
 }
 
+export type BillCycle = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly'
+
 export interface Bill extends BaseRecord {
   name: string
   amount: string
   isEstimated: boolean
   dueDay: number | null
+  cycle?: BillCycle        // defaults to 'monthly' when absent
   rruleString: string | null
   accountId: string
   autoDebit: boolean
@@ -338,6 +341,7 @@ export interface AppSettings {
   weekStart: 0 | 1          // 0=Sunday, 1=Monday
   dateFormat: string
   country: string
+  timezone: string           // IANA zone, e.g. 'Asia/Kolkata'
   quietHoursEnabled: boolean
   quietHoursStart: string   // HH:MM
   quietHoursEnd: string     // HH:MM

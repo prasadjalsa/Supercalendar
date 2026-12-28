@@ -2,6 +2,9 @@ import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { format } from 'date-fns'
 import { downloadBackup, importData } from '../lib/backup'
+import { save_event_local } from '../lib/calendar'
+import { newRecord } from '../lib/db'
+import { parse_ics, type IcsImportEvent } from '../lib/ics_import'
 import {
   sign_out, generate_invite, list_invites, list_members,
   get_local_name, update_profile_name, withdraw_invite, remove_member,
@@ -31,10 +34,11 @@ import { InvestmentForm } from '../components/InvestmentForm'
 import { BillForm } from '../components/BillForm'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import { useSyncStats } from '../hooks/useSyncStats'
+import { SyncIndicator } from '../components/SyncIndicator'
 import { enqueue_all_local_data } from '../lib/outbox'
 import { fmt_currency } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
-import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource, Investment, Bill } from '../lib/types'
+import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource, Investment, Bill, CalendarEvent } from '../lib/types'
 
 type FinOpenForm =
   | { kind: 'account'; initial: Account | CreditCard | null }
@@ -99,6 +103,12 @@ export function ProfilePage() {
   const file_input_ref = useRef<HTMLInputElement>(null)
   const [import_loading, set_import_loading] = useState(false)
   const [import_msg, set_import_msg] = useState('')
+
+  const ics_input_ref = useRef<HTMLInputElement>(null)
+  const [ics_events,       set_ics_events]       = useState<IcsImportEvent[]>([])
+  const [show_ics_modal,   set_show_ics_modal]   = useState(false)
+  const [ics_selected,     set_ics_selected]     = useState<Set<string>>(new Set())
+  const [ics_loading,      set_ics_loading]      = useState(false)
 
   const [demo_loading, set_demo_loading] = useState(false)
   const [demo_msg,     set_demo_msg]     = useState('')
@@ -267,6 +277,55 @@ export function ProfilePage() {
       set_import_loading(false)
       if (file_input_ref.current) file_input_ref.current.value = ''
     }
+  }
+
+  function handle_ics_change() {
+    const file = ics_input_ref.current?.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const events = parse_ics(reader.result as string)
+      set_ics_events(events)
+      set_ics_selected(new Set(events.map(ev => ev.uid)))
+      set_show_ics_modal(true)
+    }
+    reader.readAsText(file)
+    if (ics_input_ref.current) ics_input_ref.current.value = ''
+  }
+
+  async function handle_ics_confirm() {
+    set_ics_loading(true)
+    try {
+      for (const ev of ics_events) {
+        if (!ics_selected.has(ev.uid)) continue
+        const record = newRecord<CalendarEvent>({
+          title: ev.title,
+          date: ev.date,
+          type: ev.type,
+          category: null,
+          repeat: 'yearly',
+          startYear: ev.start_year,
+          reminderOffsets: [],
+          giftNotes: '',
+          notes: ev.notes,
+          rruleString: null,
+        })
+        await save_event_local(record)
+      }
+      set_show_ics_modal(false)
+      set_ics_events([])
+      set_ics_selected(new Set())
+    } finally {
+      set_ics_loading(false)
+    }
+  }
+
+  function toggle_ics_item(uid: string) {
+    set_ics_selected(prev => {
+      const next = new Set(prev)
+      if (next.has(uid)) next.delete(uid); else next.add(uid)
+      return next
+    })
   }
 
   async function handle_demo() {
@@ -448,7 +507,10 @@ export function ProfilePage() {
 
   return (
     <div className="p-4 space-y-4">
-      <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Profile</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Profile</h1>
+        <SyncIndicator />
+      </div>
 
       <Section title="Account">
         {editing_name ? (
@@ -929,6 +991,13 @@ export function ProfilePage() {
         </button>
         <input ref={file_input_ref} type="file" accept=".json" className="hidden" onChange={handle_import} />
         {import_msg && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{import_msg}</p>}
+        <button
+          onClick={() => ics_input_ref.current?.click()}
+          className="w-full text-left text-sm text-gray-700 dark:text-gray-200 py-2 border-b border-gray-100 dark:border-gray-700"
+        >
+          Import calendar (.ics)
+        </button>
+        <input ref={ics_input_ref} type="file" accept=".ics" className="hidden" onChange={handle_ics_change} />
         <Link to="/profile/settings" className="block text-sm text-gray-700 dark:text-gray-200 py-2 border-b border-gray-100 dark:border-gray-700">
           Settings
         </Link>
@@ -1004,6 +1073,117 @@ export function ProfilePage() {
         )}
         {demo_msg && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{demo_msg}</p>}
       </Section>
+
+      {/* ICS import modal */}
+      {show_ics_modal && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40">
+          <div className="bg-white dark:bg-gray-900 rounded-t-2xl max-h-[80vh] flex flex-col">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Import from .ics</h2>
+                <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
+                  {ics_events.length === 0
+                    ? 'No events found'
+                    : `${ics_events.length} event${ics_events.length === 1 ? '' : 's'} found`}
+                </p>
+              </div>
+              <button
+                onClick={() => { set_show_ics_modal(false); set_ics_events([]) }}
+                className="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 dark:text-gray-500"
+                aria-label="Close"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path d="M6 18L18 6M6 6l12 12" strokeWidth="2" strokeLinecap="round"/>
+                </svg>
+              </button>
+            </div>
+
+            {ics_events.length > 0 && (
+              <div className="flex items-center justify-between px-4 py-2 bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {ics_selected.size} of {ics_events.length} selected
+                </span>
+                <button
+                  className="text-xs text-indigo-600 font-medium"
+                  onClick={() => {
+                    if (ics_selected.size === ics_events.length) {
+                      set_ics_selected(new Set())
+                    } else {
+                      set_ics_selected(new Set(ics_events.map(e => e.uid)))
+                    }
+                  }}
+                >
+                  {ics_selected.size === ics_events.length ? 'Deselect all' : 'Select all'}
+                </button>
+              </div>
+            )}
+
+            <div className="overflow-y-auto flex-1">
+              {ics_events.length === 0 ? (
+                <p className="text-sm text-gray-400 dark:text-gray-500 text-center py-10 px-4">
+                  No yearly birthdays or anniversaries found in this file.
+                </p>
+              ) : (
+                <ul className="divide-y divide-gray-50 dark:divide-gray-700">
+                  {ics_events.map(ev => {
+                    const checked = ics_selected.has(ev.uid)
+                    const type_label = ev.type === 'birthday' ? 'Birthday' : ev.type === 'anniversary' ? 'Anniversary' : 'Event'
+                    const type_color = ev.type === 'birthday'
+                      ? 'bg-orange-50 dark:bg-orange-900/20 text-orange-600'
+                      : ev.type === 'anniversary'
+                      ? 'bg-pink-50 dark:bg-pink-900/20 text-pink-600'
+                      : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
+                    const [, mm_str, dd_str] = ev.date.split('-')
+                    const date_label = format(new Date(`2000-${mm_str}-${dd_str}T00:00:00`), 'MMM d')
+                    const year_label = ev.start_year ? ` · ${ev.start_year}` : ''
+                    return (
+                      <li key={ev.uid}>
+                        <button
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-gray-50 dark:active:bg-gray-700"
+                          onClick={() => toggle_ics_item(ev.uid)}
+                        >
+                          <span className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0
+                            ${checked ? 'bg-indigo-600 border-indigo-600' : 'border-gray-300 dark:border-gray-600'}`}
+                          >
+                            {checked && (
+                              <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M5 13l4 4L19 7" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            )}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{ev.title}</p>
+                            <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{date_label}{year_label}</p>
+                          </div>
+                          <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0 ${type_color}`}>
+                            {type_label}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+
+            <div className="flex gap-2 px-4 py-3 border-t border-gray-100 dark:border-gray-700 pb-safe">
+              <button
+                onClick={() => { set_show_ics_modal(false); set_ics_events([]) }}
+                className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => { void handle_ics_confirm() }}
+                disabled={ics_selected.size === 0 || ics_loading}
+                className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-medium disabled:opacity-50"
+              >
+                {ics_loading ? 'Importing…' : `Import ${ics_selected.size > 0 ? ics_selected.size : ''}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

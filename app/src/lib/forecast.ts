@@ -1,4 +1,4 @@
-import { addMonths, getDaysInMonth, format, addDays } from 'date-fns'
+import { addMonths, getDaysInMonth, addDays } from 'date-fns'
 import { RRule } from 'rrule'
 import {
   fd_maturity_date, fd_net_maturity, fd_payout_schedule,
@@ -23,12 +23,15 @@ export interface MonthSummary {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function clamp_to_month(year: number, month: number, day: number): string {
-  const max_day = getDaysInMonth(new Date(year, month, 1))
+  const max_day = getDaysInMonth(new Date(Date.UTC(year, month, 1)))
   const actual  = Math.min(day, max_day)
   const mm = String(month + 1).padStart(2, '0')
   const dd = String(actual).padStart(2, '0')
   return `${year}-${mm}-${dd}`
 }
+
+// Step in months per bill/SIP cycle
+const CYCLE_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12 }
 
 function in_range(date: string, start: string, end: string): boolean {
   return date >= start && date <= end
@@ -75,21 +78,19 @@ export function compute_financial_dates(
   for (const loan of loans) {
     if (loan.deletedAt) continue
     const start = new Date(loan.startDate)
-    const end_date = loan.lastEmiDateOverride
-      ?? clamp_to_month(
-          addMonths(start, loan.tenureMonths).getFullYear(),
-          addMonths(start, loan.tenureMonths).getMonth(),
-          loan.emiDay,
-        )
-    let d = addMonths(start, 1) // first EMI is 1 month after start
-    while (d.toISOString().slice(0, 10) <= end_date) {
-      const y = d.getFullYear()
-      const m = d.getMonth()
+    // Compute end month using UTC year/month to avoid local-TZ off-by-one
+    let ey = start.getUTCFullYear(), em = start.getUTCMonth() + loan.tenureMonths
+    while (em > 11) { em -= 12; ey++ }
+    const end_date = loan.lastEmiDateOverride ?? clamp_to_month(ey, em, loan.emiDay)
+    // Iterate by integer month — no Date arithmetic in the loop body
+    let y = start.getUTCFullYear(), m = start.getUTCMonth() + 1
+    if (m > 11) { m = 0; y++ }
+    while (clamp_to_month(y, m, loan.emiDay) <= end_date) {
       const date = clamp_to_month(y, m, loan.emiDay)
-      if (date <= end_date) {
+      if (in_range(date, range_start, end_date)) {
         add(date, 'loan_emi', loan.id, loan.emiAmount, `${loan.name} EMI`, loan.payingAccountId ?? '')
       }
-      d = addMonths(d, 1)
+      m++; if (m > 11) { m = 0; y++ }
     }
   }
 
@@ -170,9 +171,10 @@ export function compute_financial_dates(
   for (const bill of bills) {
     if (bill.deletedAt || bill.dueDay === null) continue
     const range_start_d = new Date(range_start)
-    let d = new Date(range_start_d.getFullYear(), range_start_d.getMonth(), 1)
-    for (let i = 0; i < 15; i++) {
-      const date = clamp_to_month(d.getFullYear(), d.getMonth(), bill.dueDay)
+    let y = range_start_d.getUTCFullYear(), m = range_start_d.getUTCMonth()
+    const step = CYCLE_MONTHS[bill.cycle ?? 'monthly']
+    for (let i = 0; i < 15 * step; i++) {
+      const date = clamp_to_month(y, m, bill.dueDay)
       if (date > range_end) break
       if (date >= range_start) {
         const year_month = date.slice(0, 7)
@@ -180,7 +182,8 @@ export function compute_financial_dates(
         const status: FinancialDateStatus = bill_status?.paid ? 'paid' : 'expected'
         add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId, status)
       }
-      d = addMonths(d, 1)
+      m += step
+      while (m > 11) { m -= 12; y++ }
     }
   }
 
@@ -188,14 +191,14 @@ export function compute_financial_dates(
   for (const inv of investments) {
     if (inv.deletedAt || inv.type !== 'sip' || !inv.sipDay || !inv.monthlyAmount) continue
     const range_start_d = new Date(range_start)
-    let d = new Date(range_start_d.getFullYear(), range_start_d.getMonth(), 1)
+    let y = range_start_d.getUTCFullYear(), m = range_start_d.getUTCMonth()
     for (let i = 0; i < 15; i++) {
-      const date = clamp_to_month(d.getFullYear(), d.getMonth(), inv.sipDay)
+      const date = clamp_to_month(y, m, inv.sipDay)
       if (date > range_end) break
       if (date >= range_start) {
         add(date, 'sip', inv.id, inv.monthlyAmount, `${inv.name} SIP`, inv.accountId ?? '')
       }
-      d = addMonths(d, 1)
+      m++; if (m > 11) { m = 0; y++ }
     }
   }
 
@@ -265,19 +268,19 @@ export function compute_forecast(
   // Loan EMIs (outflow — negative amount)
   for (const loan of loans) {
     if (loan.deletedAt) continue
-    const last_emi_month = addMonths(new Date(loan.startDate), loan.tenureMonths)
-    const loan_end = loan.lastEmiDateOverride
-      ?? clamp_to_month(last_emi_month.getFullYear(), last_emi_month.getMonth(), loan.emiDay)
+    const start = new Date(loan.startDate)
+    let ey = start.getUTCFullYear(), em = start.getUTCMonth() + loan.tenureMonths
+    while (em > 11) { em -= 12; ey++ }
+    const loan_end = loan.lastEmiDateOverride ?? clamp_to_month(ey, em, loan.emiDay)
     if (loan_end < range_start) continue
-    let d = addMonths(new Date(loan.startDate), 1)
-    while (d.toISOString().slice(0, 10) <= range_end) {
-      const y = d.getFullYear()
-      const m = d.getMonth()
+    let y = start.getUTCFullYear(), m = start.getUTCMonth() + 1
+    if (m > 11) { m = 0; y++ }
+    while (clamp_to_month(y, m, loan.emiDay) <= range_end) {
       const date = clamp_to_month(y, m, loan.emiDay)
       if (date >= range_start && date <= loan_end) {
         add_item(date, loan.id, loan.payingAccountId ?? '', `-${loan.emiAmount}`, `${loan.name} EMI`, 'fixed')
       }
-      d = addMonths(d, 1)
+      m++; if (m > 11) { m = 0; y++ }
     }
   }
 
@@ -320,31 +323,36 @@ export function compute_forecast(
   // SIP monthly debits (outflow)
   for (const inv of investments) {
     if (inv.deletedAt || inv.monthlyAmount === null || inv.sipDay === null) continue
-    let d = addMonths(new Date(today), 1)
-    while (d.toISOString().slice(0, 10) <= range_end) {
-      const date = clamp_to_month(d.getFullYear(), d.getMonth(), inv.sipDay)
+    const today_d = new Date(today)
+    let y = today_d.getUTCFullYear(), m = today_d.getUTCMonth() + 1
+    if (m > 11) { m = 0; y++ }
+    while (clamp_to_month(y, m, inv.sipDay) <= range_end) {
+      const date = clamp_to_month(y, m, inv.sipDay)
       if (date >= range_start && date <= range_end) {
         add_item(date, inv.id, inv.accountId ?? '', `-${inv.monthlyAmount}`, `${inv.name} SIP`, 'fixed')
       }
-      d = addMonths(d, 1)
+      m++; if (m > 11) { m = 0; y++ }
     }
   }
 
   // Bill outflows — skip months already marked paid
   for (const bill of bills) {
     if (bill.deletedAt || bill.dueDay === null) continue
-    let d = new Date(today)
-    d = new Date(d.getFullYear(), d.getMonth(), 1) // start of current month
-    while (d.toISOString().slice(0, 10) <= range_end) {
-      const ym = format(d, 'yyyy-MM')
-      const date = clamp_to_month(d.getFullYear(), d.getMonth(), bill.dueDay)
+    const today_d = new Date(today)
+    let y = today_d.getUTCFullYear(), m = today_d.getUTCMonth()
+    const step = CYCLE_MONTHS[bill.cycle ?? 'monthly']
+    for (let i = 0; i < 15 * step; i++) {
+      const ym = `${y}-${String(m + 1).padStart(2, '0')}`
+      const date = clamp_to_month(y, m, bill.dueDay)
+      if (date > range_end) break
       if (date >= range_start && date <= range_end) {
         const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
         if (!is_paid) {
           add_item(date, bill.id, bill.accountId ?? '', `-${bill.amount}`, bill.name, 'fixed')
         }
       }
-      d = addMonths(d, 1)
+      m += step
+      while (m > 11) { m -= 12; y++ }
     }
   }
 
@@ -364,8 +372,10 @@ export function monthly_summary(
   let running = start_balance
 
   for (let i = 0; i < months_count; i++) {
-    const month_date = addMonths(new Date(today), i + 1)
-    const ym = format(month_date, 'yyyy-MM')
+    const today_d = new Date(today)
+    let sy = today_d.getUTCFullYear(), sm = today_d.getUTCMonth() + (i + 1)
+    while (sm > 11) { sm -= 12; sy++ }
+    const ym = `${sy}-${String(sm + 1).padStart(2, '0')}`
 
     const month_items = items.filter(it => it.date.startsWith(ym))
     let inflows  = 0

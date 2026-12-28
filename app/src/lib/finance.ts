@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js'
-import { addMonths, addDays, differenceInDays, getDaysInMonth, setDate } from 'date-fns'
+import { addMonths, addDays, differenceInDays, getDaysInMonth } from 'date-fns'
 import type { FD, RD, Loan, CardEMI, LoanPrepayment, LoanRateChange, LoanEmiHoliday } from './types'
 
 // ── FD tenure helpers ─────────────────────────────────────────────────────────
@@ -280,8 +280,9 @@ function loan_remaining_months(balance: Decimal, r: Decimal, emi: Decimal): numb
 }
 
 function set_emi_day(date: Date, day: number): Date {
-  const max_day = getDaysInMonth(date)
-  return setDate(date, Math.min(day, max_day))
+  const max_day = getDaysInMonth(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)))
+  const actual  = Math.min(day, max_day)
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), actual))
 }
 
 // ── CardEMI math ──────────────────────────────────────────────────────────────

@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   weekStart: 1,                       // Monday
   dateFormat: 'dd/MM/yyyy',
   country: 'IN',
+  timezone: 'Asia/Kolkata',
   quietHoursEnabled: false,
   quietHoursStart: '22:00',
   quietHoursEnd: '07:00',

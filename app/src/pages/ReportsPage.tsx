@@ -28,6 +28,7 @@ import type {
 } from '../lib/types'
 import { fmt_currency, fmt_currency_compact } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
+import { SyncIndicator } from '../components/SyncIndicator'
 
 interface WhatIfItem {
   id: string
@@ -313,8 +314,9 @@ export function ReportsPage() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="px-4 pt-4 pb-2">
+      <div className="px-4 pt-4 pb-2 flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Reports</h1>
+        <SyncIndicator />
       </div>
 
       {/* Tab bar */}

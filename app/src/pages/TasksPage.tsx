@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { format, subDays } from 'date-fns'
 import { useAuth } from '../contexts/AuthContext'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
+import { SyncIndicator } from '../components/SyncIndicator'
 import {
   list_tasks, save_task_log, list_task_logs_for_task, get_task_log,
   tasks_due_on, task_streak, build_task_reminders, repeat_description, new_task_log,
@@ -108,12 +109,15 @@ export function TasksPage() {
       {/* Header */}
       <div className="px-4 pt-4 pb-2 flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Tasks</h1>
-        <button
-          onClick={() => { set_editing_task(null); set_show_form(true) }}
-          className="text-sm font-semibold text-indigo-600"
-        >
-          + Add
-        </button>
+        <div className="flex items-center gap-3">
+          <SyncIndicator />
+          <button
+            onClick={() => { set_editing_task(null); set_show_form(true) }}
+            className="text-sm font-semibold text-indigo-600"
+          >
+            + Add
+          </button>
+        </div>
       </div>
 
       {load_error && (

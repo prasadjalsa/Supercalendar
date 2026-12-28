@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { format, addMonths } from 'date-fns'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
+import { SyncIndicator } from '../components/SyncIndicator'
 import {
   list_accounts, delete_account, compute_all_balances,
   save_account, list_card_emis,
@@ -128,12 +129,15 @@ export function MoneyPage() {
     <div className="flex flex-col h-full">
       <div className="px-4 pt-4 pb-2 flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Money</h1>
-        <button
-          onClick={() => { set_editing_account(null); set_show_account_form(true) }}
-          className="text-sm font-semibold text-indigo-600"
-        >
-          + Add account
-        </button>
+        <div className="flex items-center gap-3">
+          <SyncIndicator />
+          <button
+            onClick={() => { set_editing_account(null); set_show_account_form(true) }}
+            className="text-sm font-semibold text-indigo-600"
+          >
+            + Add account
+          </button>
+        </div>
       </div>
 
       {loading ? (

@@ -87,6 +87,35 @@ export function SettingsPage() {
         />
       </Field>
 
+      <Field label="Timezone">
+        <select
+          className="input"
+          value={settings.timezone}
+          onChange={e => handleChange({ timezone: e.target.value })}
+        >
+          <option value="Asia/Kolkata">Asia/Kolkata (IST, +5:30)</option>
+          <option value="Asia/Karachi">Asia/Karachi (PKT, +5:00)</option>
+          <option value="Asia/Dhaka">Asia/Dhaka (BST, +6:00)</option>
+          <option value="Asia/Dubai">Asia/Dubai (GST, +4:00)</option>
+          <option value="Asia/Singapore">Asia/Singapore (SGT, +8:00)</option>
+          <option value="Asia/Shanghai">Asia/Shanghai (CST, +8:00)</option>
+          <option value="Asia/Tokyo">Asia/Tokyo (JST, +9:00)</option>
+          <option value="Asia/Seoul">Asia/Seoul (KST, +9:00)</option>
+          <option value="Australia/Sydney">Australia/Sydney (AEST, +10:00)</option>
+          <option value="Pacific/Auckland">Pacific/Auckland (NZST, +12:00)</option>
+          <option value="Africa/Nairobi">Africa/Nairobi (EAT, +3:00)</option>
+          <option value="Europe/London">Europe/London (GMT/BST)</option>
+          <option value="Europe/Paris">Europe/Paris (CET, +1:00)</option>
+          <option value="Europe/Berlin">Europe/Berlin (CET, +1:00)</option>
+          <option value="America/New_York">America/New_York (ET)</option>
+          <option value="America/Chicago">America/Chicago (CT)</option>
+          <option value="America/Denver">America/Denver (MT)</option>
+          <option value="America/Los_Angeles">America/Los_Angeles (PT)</option>
+          <option value="America/Sao_Paulo">America/Sao_Paulo (BRT, -3:00)</option>
+          <option value="UTC">UTC (±0:00)</option>
+        </select>
+      </Field>
+
       <Field label="Backup reminder every N days">
         <input
           type="number" min={1} max={30} className="input"

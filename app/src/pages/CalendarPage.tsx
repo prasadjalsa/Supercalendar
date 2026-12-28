@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval,
   startOfWeek, endOfWeek, isSameMonth, isToday, addMonths, subMonths,
@@ -9,14 +9,14 @@ import { EventForm } from '../components/EventForm'
 import { schedule_reminder_jobs } from '../lib/notifications'
 import {
   list_events_for_month, list_events_for_date,
-  get_day_note, save_day_note_text, delete_event_local, save_event_local,
+  get_day_note, save_day_note_text, delete_event_local,
   EVENT_COLORS, event_subtitle, countdown_label, build_upcoming_reminders,
   build_financial_reminders, next_yearly_occurrence,
 } from '../lib/calendar'
 import {
   list_tasks, save_task_log, tasks_due_on, new_task_log,
 } from '../lib/tasks'
-import { db, live, newRecord } from '../lib/db'
+import { db, live } from '../lib/db'
 import { useAuth } from '../contexts/AuthContext'
 import {
   list_accounts, list_loans, list_fds, list_rds, list_card_emis, list_bills,
@@ -26,9 +26,8 @@ import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import { fmt_currency } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
+import { SyncIndicator } from '../components/SyncIndicator'
 import type { CalendarEvent, FinancialDate, FinancialDateKind, Task, TaskLog } from '../lib/types'
-import { parse_ics, type IcsImportEvent } from '../lib/ics_import'
-
 // ── Types ────────────────────────────────────────────────────────────────────
 
 type MainView     = 'calendar' | 'list'
@@ -85,25 +84,25 @@ const RECURRING_KINDS = new Set<FinancialDateKind>([
 interface KindColors { hex: string; bg: string; border: string; text: string; border_l: string; dot: string }
 const FIN_KIND_COLORS: Partial<Record<string, KindColors>> = {
   // Payments due — red family (action required)
-  card_due:            { hex: '#ef4444', bg: 'bg-red-50',     border: 'border-red-100',     text: 'text-red-700',    border_l: 'border-l-red-400',    dot: 'bg-red-400' },
-  loan_emi:            { hex: '#f43f5e', bg: 'bg-rose-50',    border: 'border-rose-100',    text: 'text-rose-700',   border_l: 'border-l-rose-400',   dot: 'bg-rose-400' },
-  card_emi:            { hex: '#f43f5e', bg: 'bg-rose-50',    border: 'border-rose-100',    text: 'text-rose-700',   border_l: 'border-l-rose-400',   dot: 'bg-rose-400' },
-  bill_due:            { hex: '#ec4899', bg: 'bg-pink-50',    border: 'border-pink-100',    text: 'text-pink-700',   border_l: 'border-l-pink-400',   dot: 'bg-pink-400' },
+  card_due:            { hex: '#ef4444', bg: 'bg-red-50 dark:bg-red-900/30',      border: 'border-red-100 dark:border-red-800',      text: 'text-red-700 dark:text-red-400',      border_l: 'border-l-red-400',    dot: 'bg-red-400' },
+  loan_emi:            { hex: '#f43f5e', bg: 'bg-rose-50 dark:bg-rose-900/30',    border: 'border-rose-100 dark:border-rose-800',    text: 'text-rose-700 dark:text-rose-400',    border_l: 'border-l-rose-400',   dot: 'bg-rose-400' },
+  card_emi:            { hex: '#f43f5e', bg: 'bg-rose-50 dark:bg-rose-900/30',    border: 'border-rose-100 dark:border-rose-800',    text: 'text-rose-700 dark:text-rose-400',    border_l: 'border-l-rose-400',   dot: 'bg-rose-400' },
+  bill_due:            { hex: '#ec4899', bg: 'bg-pink-50 dark:bg-pink-900/30',    border: 'border-pink-100 dark:border-pink-800',    text: 'text-pink-700 dark:text-pink-400',    border_l: 'border-l-pink-400',   dot: 'bg-pink-400' },
   // Savings debits — orange/amber
-  rd_debit:            { hex: '#f97316', bg: 'bg-orange-50',  border: 'border-orange-100',  text: 'text-orange-700', border_l: 'border-l-orange-400', dot: 'bg-orange-400' },
-  card_statement:      { hex: '#f59e0b', bg: 'bg-amber-50',   border: 'border-amber-100',   text: 'text-amber-700',  border_l: 'border-l-amber-400',  dot: 'bg-amber-400' },
-  yearly_expense:      { hex: '#f97316', bg: 'bg-orange-50',  border: 'border-orange-100',  text: 'text-orange-700', border_l: 'border-l-orange-400', dot: 'bg-orange-400' },
+  rd_debit:            { hex: '#f97316', bg: 'bg-orange-50 dark:bg-orange-900/30', border: 'border-orange-100 dark:border-orange-800', text: 'text-orange-700 dark:text-orange-400', border_l: 'border-l-orange-400', dot: 'bg-orange-400' },
+  card_statement:      { hex: '#f59e0b', bg: 'bg-amber-50 dark:bg-amber-900/30',  border: 'border-amber-100 dark:border-amber-800',  text: 'text-amber-700 dark:text-amber-400',  border_l: 'border-l-amber-400',  dot: 'bg-amber-400' },
+  yearly_expense:      { hex: '#f97316', bg: 'bg-orange-50 dark:bg-orange-900/30', border: 'border-orange-100 dark:border-orange-800', text: 'text-orange-700 dark:text-orange-400', border_l: 'border-l-orange-400', dot: 'bg-orange-400' },
   // Investments — indigo/purple
-  sip:                 { hex: '#6366f1', bg: 'bg-indigo-50',  border: 'border-indigo-100',  text: 'text-indigo-700', border_l: 'border-l-indigo-400', dot: 'bg-indigo-400' },
-  subscription_renewal:{ hex: '#a855f7', bg: 'bg-purple-50',  border: 'border-purple-100',  text: 'text-purple-700', border_l: 'border-l-purple-400', dot: 'bg-purple-400' },
-  insurance_premium:   { hex: '#06b6d4', bg: 'bg-cyan-50',    border: 'border-cyan-100',    text: 'text-cyan-700',   border_l: 'border-l-cyan-400',   dot: 'bg-cyan-400' },
+  sip:                 { hex: '#6366f1', bg: 'bg-indigo-50 dark:bg-indigo-900/30', border: 'border-indigo-100 dark:border-indigo-800', text: 'text-indigo-700 dark:text-indigo-400', border_l: 'border-l-indigo-400', dot: 'bg-indigo-400' },
+  subscription_renewal:{ hex: '#a855f7', bg: 'bg-purple-50 dark:bg-purple-900/30', border: 'border-purple-100 dark:border-purple-800', text: 'text-purple-700 dark:text-purple-400', border_l: 'border-l-purple-400', dot: 'bg-purple-400' },
+  insurance_premium:   { hex: '#06b6d4', bg: 'bg-cyan-50 dark:bg-cyan-900/30',    border: 'border-cyan-100 dark:border-cyan-800',    text: 'text-cyan-700 dark:text-cyan-400',    border_l: 'border-l-cyan-400',   dot: 'bg-cyan-400' },
   // Maturities / inflows — green family
-  fd_maturity:         { hex: '#22c55e', bg: 'bg-green-50',   border: 'border-green-100',   text: 'text-green-700',  border_l: 'border-l-green-400',  dot: 'bg-green-400' },
-  rd_maturity:         { hex: '#10b981', bg: 'bg-emerald-50', border: 'border-emerald-100', text: 'text-emerald-700',border_l: 'border-l-emerald-400',dot: 'bg-emerald-400' },
-  income:              { hex: '#22c55e', bg: 'bg-green-50',   border: 'border-green-100',   text: 'text-green-700',  border_l: 'border-l-green-400',  dot: 'bg-green-400' },
+  fd_maturity:         { hex: '#22c55e', bg: 'bg-green-50 dark:bg-green-900/30',  border: 'border-green-100 dark:border-green-800',  text: 'text-green-700 dark:text-green-400',  border_l: 'border-l-green-400',  dot: 'bg-green-400' },
+  rd_maturity:         { hex: '#10b981', bg: 'bg-emerald-50 dark:bg-emerald-900/30', border: 'border-emerald-100 dark:border-emerald-800', text: 'text-emerald-700 dark:text-emerald-400', border_l: 'border-l-emerald-400', dot: 'bg-emerald-400' },
+  income:              { hex: '#22c55e', bg: 'bg-green-50 dark:bg-green-900/30',  border: 'border-green-100 dark:border-green-800',  text: 'text-green-700 dark:text-green-400',  border_l: 'border-l-green-400',  dot: 'bg-green-400' },
 }
 const FIN_COLOR_FALLBACK: KindColors = {
-  hex: '#f59e0b', bg: 'bg-amber-50', border: 'border-amber-100', text: 'text-amber-700', border_l: 'border-l-amber-400', dot: 'bg-amber-400',
+  hex: '#f59e0b', bg: 'bg-amber-50 dark:bg-amber-900/30', border: 'border-amber-100 dark:border-amber-800', text: 'text-amber-700 dark:text-amber-400', border_l: 'border-l-amber-400', dot: 'bg-amber-400',
 }
 function fin_color(kind: string): KindColors {
   return FIN_KIND_COLORS[kind] ?? FIN_COLOR_FALLBACK
@@ -128,6 +127,8 @@ export function CalendarPage() {
   const [day_events,    set_day_events]    = useState<CalendarEvent[]>([])
   const [day_note,      set_day_note]      = useState('')
   const [note_saving,   set_note_saving]   = useState(false)
+  const [editing_note,  set_editing_note]  = useState(false)
+  const [note_draft,    set_note_draft]    = useState('')
   const [show_form,     set_show_form]     = useState(false)
   const [editing_event, set_editing_event] = useState<CalendarEvent | null>(null)
   const [deleting_id,   set_deleting_id]   = useState<string | null>(null)
@@ -144,13 +145,6 @@ export function CalendarPage() {
   const [list_error,    set_list_error]    = useState<string | null>(null)
   // accounts map for account-name resolution in list grouping
   const [acc_name_map,  set_acc_name_map]  = useState<Record<string, string>>({})
-
-  // ── ICS import state
-  const [import_events,       set_import_events]       = useState<IcsImportEvent[]>([])
-  const [show_import_modal,   set_show_import_modal]   = useState(false)
-  const [import_selected,     set_import_selected]     = useState<Set<string>>(new Set())
-  const [import_loading,      set_import_loading]      = useState(false)
-  const ics_input_ref = useRef<HTMLInputElement>(null)
 
   const today_str = format(new Date(), 'yyyy-MM-dd')
   const year  = current.getFullYear()
@@ -325,7 +319,12 @@ export function CalendarPage() {
 
   useEffect(() => {
     void list_events_for_date(selected_date).then(set_day_events)
-    void get_day_note(selected_date).then(n => set_day_note(n?.text ?? ''))
+    void get_day_note(selected_date).then(n => {
+      const text = n?.text ?? ''
+      set_day_note(text)
+      set_note_draft(text)
+      set_editing_note(false)
+    })
     void db.taskLogs
       .where('taskId').anyOf(tasks.map(t => t.id))
       .filter(r => r.date === selected_date && r.deletedAt === null)
@@ -373,63 +372,20 @@ export function CalendarPage() {
     await load_month()
   }
 
-  // ── ICS import ────────────────────────────────────────────────────────────
-
-  function handle_ics_change() {
-    const file = ics_input_ref.current?.files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      const events = parse_ics(reader.result as string)
-      set_import_events(events)
-      set_import_selected(new Set(events.map(ev => ev.uid)))
-      set_show_import_modal(true)
-    }
-    reader.readAsText(file)
-    if (ics_input_ref.current) ics_input_ref.current.value = ''
-  }
-
-  async function handle_import_confirm() {
-    set_import_loading(true)
-    try {
-      for (const ev of import_events) {
-        if (!import_selected.has(ev.uid)) continue
-        const record = newRecord<CalendarEvent>({
-          title: ev.title,
-          date: ev.date,
-          type: ev.type,
-          category: null,
-          repeat: 'yearly',
-          startYear: ev.start_year,
-          reminderOffsets: [],
-          giftNotes: '',
-          notes: ev.notes,
-          rruleString: null,
-        })
-        await save_event_local(record)
-      }
-      set_show_import_modal(false)
-      set_import_events([])
-      set_import_selected(new Set())
-      void load_month()
-    } finally {
-      set_import_loading(false)
-    }
-  }
-
-  function toggle_import_item(uid: string) {
-    set_import_selected(prev => {
-      const next = new Set(prev)
-      if (next.has(uid)) next.delete(uid); else next.add(uid)
-      return next
-    })
-  }
-
-  async function handle_note_blur() {
-    if (!day_note.trim() && !(await get_day_note(selected_date))) return
+  async function handle_note_save() {
     set_note_saving(true)
-    try { await save_day_note_text(selected_date, day_note) }
-    finally { set_note_saving(false) }
+    try {
+      await save_day_note_text(selected_date, note_draft)
+      set_day_note(note_draft)
+      set_editing_note(false)
+    } finally {
+      set_note_saving(false)
+    }
+  }
+
+  function handle_note_cancel() {
+    set_note_draft(day_note)
+    set_editing_note(false)
   }
 
   async function handle_task_log(task: Task, status: 'done' | 'skipped') {
@@ -621,15 +577,44 @@ export function CalendarPage() {
 
         {/* Day note */}
         <div className="mb-4">
-          <textarea
-            value={day_note}
-            onChange={e => set_day_note(e.target.value)}
-            onBlur={handle_note_blur}
-            placeholder="Notes for this day…"
-            rows={3}
-            className="w-full text-sm bg-white dark:bg-gray-800 dark:text-white dark:border-gray-600 dark:placeholder-gray-500 border border-gray-200 rounded-xl px-3 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-          {note_saving && <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Saving…</p>}
+          {editing_note ? (
+            <div>
+              <textarea
+                value={note_draft}
+                onChange={e => set_note_draft(e.target.value)}
+                autoFocus
+                rows={3}
+                className="w-full text-sm bg-white dark:bg-gray-800 dark:text-white dark:border-gray-600 dark:placeholder-gray-500 border border-gray-200 rounded-xl px-3 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                placeholder="Notes for this day…"
+              />
+              <div className="flex justify-end gap-2 mt-2">
+                <button
+                  onClick={handle_note_cancel}
+                  className="text-xs text-gray-400 dark:text-gray-500 px-3 py-1.5 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => void handle_note_save()}
+                  disabled={note_saving}
+                  className="text-xs font-semibold text-white bg-indigo-600 px-3 py-1.5 rounded-lg disabled:opacity-50"
+                >
+                  {note_saving ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => { set_note_draft(day_note); set_editing_note(true) }}
+              className="w-full text-left text-sm px-3 py-2.5 rounded-xl border border-dashed border-gray-200 dark:border-gray-600"
+            >
+              {day_note.trim() ? (
+                <span className="text-gray-700 dark:text-gray-200 whitespace-pre-wrap">{day_note}</span>
+              ) : (
+                <span className="text-gray-400 dark:text-gray-500">Add a note…</span>
+              )}
+            </button>
+          )}
         </div>
       </div>
     )
@@ -852,18 +837,8 @@ export function CalendarPage() {
         <h1 className="text-base font-semibold text-gray-900 dark:text-white">
           {main_view === 'list' ? 'Upcoming' : nav_label()}
         </h1>
-        <div className="flex items-center gap-0.5">
-          <button
-            onClick={() => ics_input_ref.current?.click()}
-            className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 active:bg-gray-200 dark:active:bg-gray-600"
-            aria-label="Import .ics file"
-            title="Import birthdays / anniversaries from .ics"
-          >
-            {/* upload / import icon */}
-            <svg className="w-4 h-4 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 12V3m0 0l-3 3m3-3l3 3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </button>
+        <div className="flex items-center gap-2">
+          <SyncIndicator />
           <button
             onClick={nav_next}
             className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 active:bg-gray-200 dark:active:bg-gray-600"
@@ -980,132 +955,6 @@ export function CalendarPage() {
           onSave={handle_event_saved}
           onClose={() => { set_show_form(false); set_editing_event(null) }}
         />
-      )}
-
-      {/* Hidden ICS file input */}
-      <input
-        ref={ics_input_ref}
-        type="file"
-        accept=".ics"
-        className="hidden"
-        onChange={handle_ics_change}
-      />
-
-      {/* ICS import modal */}
-      {show_import_modal && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40">
-          <div className="bg-white dark:bg-gray-900 rounded-t-2xl max-h-[80vh] flex flex-col">
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
-              <div>
-                <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Import from .ics</h2>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
-                  {import_events.length === 0
-                    ? 'No events found'
-                    : `${import_events.length} event${import_events.length === 1 ? '' : 's'} found`}
-                </p>
-              </div>
-              <button
-                onClick={() => { set_show_import_modal(false); set_import_events([]) }}
-                className="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 dark:text-gray-500"
-                aria-label="Close"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path d="M6 18L18 6M6 6l12 12" strokeWidth="2" strokeLinecap="round"/>
-                </svg>
-              </button>
-            </div>
-
-            {/* Select-all bar */}
-            {import_events.length > 0 && (
-              <div className="flex items-center justify-between px-4 py-2 bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
-                <span className="text-xs text-gray-500 dark:text-gray-400">
-                  {import_selected.size} of {import_events.length} selected
-                </span>
-                <button
-                  className="text-xs text-indigo-600 font-medium"
-                  onClick={() => {
-                    if (import_selected.size === import_events.length) {
-                      set_import_selected(new Set())
-                    } else {
-                      set_import_selected(new Set(import_events.map(e => e.uid)))
-                    }
-                  }}
-                >
-                  {import_selected.size === import_events.length ? 'Deselect all' : 'Select all'}
-                </button>
-              </div>
-            )}
-
-            {/* Event list */}
-            <div className="overflow-y-auto flex-1">
-              {import_events.length === 0 ? (
-                <p className="text-sm text-gray-400 dark:text-gray-500 text-center py-10 px-4">
-                  No yearly birthdays or anniversaries found in this file.
-                </p>
-              ) : (
-                <ul className="divide-y divide-gray-50 dark:divide-gray-700">
-                  {import_events.map(ev => {
-                    const checked = import_selected.has(ev.uid)
-                    const type_label = ev.type === 'birthday' ? 'Birthday' : ev.type === 'anniversary' ? 'Anniversary' : 'Event'
-                    const type_color = ev.type === 'birthday'
-                      ? 'bg-orange-50 dark:bg-orange-900/20 text-orange-600'
-                      : ev.type === 'anniversary'
-                      ? 'bg-pink-50 dark:bg-pink-900/20 text-pink-600'
-                      : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
-                    // Format date as "Mar 15" with optional birth year
-                    const [, mm_str, dd_str] = ev.date.split('-')
-                    const date_label = format(new Date(`2000-${mm_str}-${dd_str}T00:00:00`), 'MMM d')
-                    const year_label = ev.start_year ? ` · ${ev.start_year}` : ''
-                    return (
-                      <li key={ev.uid}>
-                        <button
-                          className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-gray-50 dark:active:bg-gray-700"
-                          onClick={() => toggle_import_item(ev.uid)}
-                        >
-                          {/* Checkbox */}
-                          <span className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0
-                            ${checked ? 'bg-indigo-600 border-indigo-600' : 'border-gray-300 dark:border-gray-600'}`}
-                          >
-                            {checked && (
-                              <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path d="M5 13l4 4L19 7" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                              </svg>
-                            )}
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{ev.title}</p>
-                            <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{date_label}{year_label}</p>
-                          </div>
-                          <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0 ${type_color}`}>
-                            {type_label}
-                          </span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="flex gap-2 px-4 py-3 border-t border-gray-100 dark:border-gray-700 pb-safe">
-              <button
-                onClick={() => { set_show_import_modal(false); set_import_events([]) }}
-                className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => { void handle_import_confirm() }}
-                disabled={import_selected.size === 0 || import_loading}
-                className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-medium disabled:opacity-50"
-              >
-                {import_loading ? 'Importing…' : `Import ${import_selected.size > 0 ? import_selected.size : ''}`}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   )
