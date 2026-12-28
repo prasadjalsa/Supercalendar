@@ -40,6 +40,8 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
     list_accounts().then(accs => set_accounts(accs.filter(a => !a.deletedAt))).catch(() => undefined)
   }, [])
 
+  const is_sip = inv_type === 'sip'
+
   // Gain/loss preview
   const gain_pct = (() => {
     const inv = parseFloat(invested)

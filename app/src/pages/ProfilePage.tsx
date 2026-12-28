@@ -13,7 +13,7 @@ import { loadDemoData, clearDemoData, hasDemoData } from '../lib/demo'
 import { useAuth } from '../contexts/AuthContext'
 import {
   list_accounts, delete_account, compute_all_balances,
-  list_loans, delete_loan, save_loan,
+  list_loans, delete_loan,
   list_fds, delete_fd,
   list_rds, delete_rd, save_rd,
   list_income_sources, delete_income_source,
