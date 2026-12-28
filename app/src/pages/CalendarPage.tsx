@@ -130,6 +130,7 @@ export function CalendarPage() {
   const [fin_dates_map, set_fin_dates_map] = useState<Record<string, FinancialDate[]>>({})
   const [tasks,         set_tasks]         = useState<Task[]>([])
   const [task_dates_map, set_task_dates_map] = useState<Record<string, Task[]>>({})
+  const [month_logs_map, set_month_logs_map] = useState<Record<string, 'done' | 'skipped'>>({}) // taskId:date → status
   const [selected_logs,  set_selected_logs]  = useState<Record<string, TaskLog>>({})
   const [log_saving,     set_log_saving]     = useState<string | null>(null)
 
@@ -192,6 +193,16 @@ export function CalendarPage() {
         if (due.length > 0) tmap[day_str] = due
       }
       set_task_dates_map(tmap)
+
+      // Load task logs for the month range so grid dots can go hollow when done
+      const all_logs = await db.taskLogs
+        .filter(l => l.deletedAt === null && l.date >= range_start && l.date <= range_end)
+        .toArray()
+      const lmap: Record<string, 'done' | 'skipped'> = {}
+      for (const log of all_logs) {
+        lmap[`${log.taskId}:${log.date}`] = log.status
+      }
+      set_month_logs_map(lmap)
     } catch {
       // non-critical
     }
@@ -604,8 +615,19 @@ export function CalendarPage() {
               />
             )
           })}
-          {has_tasks && (
-            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-teal-400" />
+          {has_tasks && (() => {
+            const day_tasks = task_dates_map[day_str] ?? []
+            const all_done  = day_tasks.length > 0 && day_tasks.every(t => month_logs_map[`${t.id}:${day_str}`] === 'done')
+            return (
+              <span
+                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                style={all_done
+                  ? { border: '1.5px solid #2dd4bf', backgroundColor: 'transparent' }
+                  : { backgroundColor: '#2dd4bf' }
+                }
+              />
+            )
+          })()}
           )}
         </div>
       </button>

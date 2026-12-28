@@ -7,7 +7,7 @@ import {
 } from './finance'
 import type {
   Account, CreditCard, Loan, FD, RD, CardEMI, IncomeSource, Investment, Bill,
-  FinancialDate, FinancialDateKind, ForecastItem,
+  FinancialDate, FinancialDateKind, FinancialDateStatus, ForecastItem,
 } from './types'
 
 export interface MonthSummary {
@@ -65,9 +65,9 @@ export function compute_financial_dates(
 ): FinancialDate[] {
   const results: FinancialDate[] = []
 
-  function add(date: string, kind: FinancialDateKind, source_id: string, amount: string, label: string, account_id: string) {
+  function add(date: string, kind: FinancialDateKind, source_id: string, amount: string, label: string, account_id: string, status: FinancialDateStatus = 'expected') {
     if (in_range(date, range_start, range_end)) {
-      results.push({ date, kind, sourceId: source_id, amount, status: 'expected', accountId: account_id, label })
+      results.push({ date, kind, sourceId: source_id, amount, status, accountId: account_id, label })
     }
   }
 
@@ -93,13 +93,17 @@ export function compute_financial_dates(
     }
   }
 
-  // RD debits
+  // RD debits — include paid and missed so hollow dots appear for completed installments
   for (const rd of rds) {
     if (rd.deletedAt) continue
     for (const inst of rd.installments) {
+      const date = inst.shiftedToDate ?? inst.date
       if (inst.status === 'scheduled' || inst.status === 'shifted') {
-        const date = inst.shiftedToDate ?? inst.date
         add(date, 'rd_debit', rd.id, rd.monthlyInstallment, `${rd.name} RD debit`, rd.debitAccountId ?? '')
+      } else if (inst.status === 'paid') {
+        add(date, 'rd_debit', rd.id, rd.monthlyInstallment, `${rd.name} RD debit`, rd.debitAccountId ?? '', 'paid')
+      } else if (inst.status === 'missed') {
+        add(date, 'rd_debit', rd.id, rd.monthlyInstallment, `${rd.name} RD debit`, rd.debitAccountId ?? '', 'missed')
       }
     }
   }
@@ -171,7 +175,10 @@ export function compute_financial_dates(
       const date = clamp_to_month(d.getFullYear(), d.getMonth(), bill.dueDay)
       if (date > range_end) break
       if (date >= range_start) {
-        add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId)
+        const year_month = date.slice(0, 7)
+        const bill_status = bill.monthlyStatus?.find(s => s.yearMonth === year_month)
+        const status: FinancialDateStatus = bill_status?.paid ? 'paid' : 'expected'
+        add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId, status)
       }
       d = addMonths(d, 1)
     }
