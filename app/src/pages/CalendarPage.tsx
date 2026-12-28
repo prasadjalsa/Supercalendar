@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval,
   startOfWeek, endOfWeek, isSameMonth, isToday, addMonths, subMonths,
+  addDays, subDays, addWeeks, subWeeks,
 } from 'date-fns'
 import { NotificationPrompt } from '../components/NotificationPrompt'
 import { EventForm } from '../components/EventForm'
@@ -10,6 +11,7 @@ import {
   list_events_for_month, list_events_for_date,
   get_day_note, save_day_note_text, delete_event_local,
   EVENT_COLORS, event_subtitle, countdown_label, build_upcoming_reminders,
+  build_financial_reminders, next_yearly_occurrence,
 } from '../lib/calendar'
 import {
   list_tasks, save_task_log, tasks_due_on, new_task_log,
@@ -21,7 +23,20 @@ import {
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
-import type { CalendarEvent, FinancialDate, Task, TaskLog } from '../lib/types'
+import type { CalendarEvent, FinancialDate, FinancialDateKind, Task, TaskLog } from '../lib/types'
+
+// ── Types ────────────────────────────────────────────────────────────────────
+
+type MainView     = 'calendar' | 'list'
+type CalSub       = 'month' | 'week' | 'day'
+type ListGroup    = 'month' | 'type' | 'account'
+
+type ListItem =
+  | { kind: 'financial'; date: string; fin: FinancialDate }
+  | { kind: 'event';     date: string; ev:  CalendarEvent }
+  | { kind: 'task';      date: string; task: Task }
+
+// ── Constants ────────────────────────────────────────────────────────────────
 
 const FIN_DATE_LABELS: Record<string, string> = {
   loan_emi:        'EMI due',
@@ -32,6 +47,20 @@ const FIN_DATE_LABELS: Record<string, string> = {
   fd_maturity:     'FD matures',
   rd_maturity:     'RD matures',
   bill_due:        'Bill due',
+  sip:             'SIP debit',
+}
+
+// Human-readable group name for financial date kinds in "type" grouping
+const FIN_KIND_GROUP: Partial<Record<FinancialDateKind, string>> = {
+  loan_emi:        'Loan EMIs',
+  rd_debit:        'RD Debits',
+  card_statement:  'Card Statements',
+  card_due:        'Card Payments',
+  card_emi:        'Card EMIs',
+  fd_maturity:     'FD Maturities',
+  rd_maturity:     'RD Maturities',
+  bill_due:        'Bills',
+  sip:             'SIP Debits',
 }
 
 const PRIORITY_DOT: Record<string, string> = {
@@ -40,10 +69,23 @@ const PRIORITY_DOT: Record<string, string> = {
   low:    'bg-gray-300',
 }
 
+// Recurring kinds — only show next occurrence in list view
+const RECURRING_KINDS = new Set<FinancialDateKind>([
+  'loan_emi', 'rd_debit', 'card_due', 'card_statement', 'card_emi', 'bill_due', 'sip',
+])
+
+// ── Component ────────────────────────────────────────────────────────────────
+
 export function CalendarPage() {
   const { uid, data_key } = useAuth()
   const refresh_key = useSyncRefresh()
 
+  // ── View state
+  const [main_view,     set_main_view]     = useState<MainView>('calendar')
+  const [cal_sub,       set_cal_sub]       = useState<CalSub>('month')
+  const [list_group,    set_list_group]    = useState<ListGroup>('month')
+
+  // ── Calendar state
   const [current,       set_current]       = useState(new Date())
   const [month_events,  set_month_events]  = useState<CalendarEvent[]>([])
   const [selected_date, set_selected_date] = useState(format(new Date(), 'yyyy-MM-dd'))
@@ -54,22 +96,41 @@ export function CalendarPage() {
   const [editing_event, set_editing_event] = useState<CalendarEvent | null>(null)
   const [deleting_id,   set_deleting_id]   = useState<string | null>(null)
   const [fin_dates_map, set_fin_dates_map] = useState<Record<string, FinancialDate[]>>({})
-  const [tasks,          set_tasks]          = useState<Task[]>([])
+  const [tasks,         set_tasks]         = useState<Task[]>([])
   const [task_dates_map, set_task_dates_map] = useState<Record<string, Task[]>>({})
   const [selected_logs,  set_selected_logs]  = useState<Record<string, TaskLog>>({})
   const [log_saving,     set_log_saving]     = useState<string | null>(null)
 
+  // ── List view state
+  const [list_items,    set_list_items]    = useState<ListItem[]>([])
+  const [list_loading,  set_list_loading]  = useState(false)
+  // accounts map for account-name resolution in list grouping
+  const [acc_name_map,  set_acc_name_map]  = useState<Record<string, string>>({})
+
+  const today_str = format(new Date(), 'yyyy-MM-dd')
   const year  = current.getFullYear()
   const month = current.getMonth() + 1
 
+  // ── Load calendar month data ───────────────────────────────────────────────
+
   const load_month = useCallback(async () => {
+    // Range: for week view extend to cover the full week even if it crosses month boundary
+    let range_start: string
+    let range_end: string
+    if (cal_sub === 'week') {
+      const week_start = startOfWeek(current, { weekStartsOn: 1 })
+      const week_end   = endOfWeek(current, { weekStartsOn: 1 })
+      range_start = format(week_start, 'yyyy-MM-dd')
+      range_end   = format(week_end,   'yyyy-MM-dd')
+    } else {
+      range_start = format(startOfMonth(current), 'yyyy-MM-dd')
+      range_end   = format(endOfMonth(current),   'yyyy-MM-dd')
+    }
+
     const events = await list_events_for_month(year, month)
     set_month_events(events)
 
-    // Load financial dates for this month
     try {
-      const range_start = format(startOfMonth(current), 'yyyy-MM-dd')
-      const range_end   = format(endOfMonth(current), 'yyyy-MM-dd')
       const [acc, loans, fds, rds, emis, bills] = await Promise.all([
         list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
       ])
@@ -80,36 +141,130 @@ export function CalendarPage() {
       }
       set_fin_dates_map(fmap)
     } catch {
-      // Financial dates are non-critical; silently ignore errors
+      // non-critical
     }
 
-    // Load tasks and compute which days have non-daily tasks due (calendar dots)
     try {
       const loaded_tasks = await list_tasks()
       set_tasks(loaded_tasks)
       const non_daily = loaded_tasks.filter(t => t.active && t.rruleString !== null)
       const tmap: Record<string, Task[]> = {}
-      const days_in_month = eachDayOfInterval({
-        start: startOfMonth(current),
-        end:   endOfMonth(current),
+      const days_in_range = eachDayOfInterval({
+        start: new Date(range_start + 'T00:00:00'),
+        end:   new Date(range_end   + 'T00:00:00'),
       })
-      for (const day of days_in_month) {
+      for (const day of days_in_range) {
         const day_str = format(day, 'yyyy-MM-dd')
         const due = tasks_due_on(non_daily, day_str)
         if (due.length > 0) tmap[day_str] = due
       }
       set_task_dates_map(tmap)
     } catch {
-      // Task dates are non-critical
+      // non-critical
     }
-  }, [year, month, refresh_key])
+  }, [year, month, cal_sub, current, refresh_key])
 
   useEffect(() => { void load_month() }, [load_month])
+
+  // ── Schedule financial reminders on mount ──────────────────────────────────
+
+  useEffect(() => {
+    if (!uid || !data_key) return
+    void (async () => {
+      try {
+        const today = new Date()
+        const range_end = addDays(today, 14).toISOString().slice(0, 10)
+        const range_start_str = today_str
+        const [acc, loans, fds, rds, emis, bills] = await Promise.all([
+          list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
+        ])
+        const fin = compute_financial_dates(range_start_str, range_end, acc, loans, fds, rds, emis, bills)
+        const event_reminders = build_upcoming_reminders(await live(db.events).toArray(), today, 14)
+        const fin_reminders   = build_financial_reminders(fin, today, 14)
+        void schedule_reminder_jobs(uid, data_key, [...event_reminders, ...fin_reminders])
+      } catch {
+        // non-critical
+      }
+    })()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, data_key])
+
+  // ── Load list view data ────────────────────────────────────────────────────
+
+  const load_list_items = useCallback(async () => {
+    set_list_loading(true)
+    try {
+      const range_end = addMonths(new Date(), 12).toISOString().slice(0, 10)
+      const [acc, loans, fds, rds, emis, bills, all_events, all_tasks] = await Promise.all([
+        list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
+        live(db.events).toArray(), list_tasks(),
+      ])
+
+      // Build account name lookup
+      const name_map: Record<string, string> = {}
+      for (const a of acc) name_map[a.id] = a.name
+      set_acc_name_map(name_map)
+
+      // Financial dates: deduplicate recurring to next occurrence only
+      const fin_all = compute_financial_dates(today_str, range_end, acc, loans, fds, rds, emis, bills)
+      const seen_recurring = new Set<string>()
+      const fin_items: ListItem[] = []
+      for (const f of fin_all) {
+        if (RECURRING_KINDS.has(f.kind)) {
+          const key = `${f.kind}_${f.sourceId}`
+          if (seen_recurring.has(key)) continue
+          seen_recurring.add(key)
+        }
+        fin_items.push({ kind: 'financial', date: f.date, fin: f })
+      }
+
+      // Calendar events: yearly → next occurrence; one-time → their date if future
+      const ev_items: ListItem[] = []
+      for (const ev of all_events) {
+        if (ev.deletedAt) continue
+        const date = ev.repeat === 'yearly'
+          ? next_yearly_occurrence(ev.date, today_str)
+          : ev.date
+        if (date >= today_str && date <= range_end) {
+          ev_items.push({ kind: 'event', date, ev: { ...ev, date } })
+        }
+      }
+
+      // Tasks: find next due date per active task (search next 60 days)
+      const task_items: ListItem[] = []
+      const active_tasks = all_tasks.filter(t => t.active && t.rruleString !== null)
+      const search_end = addDays(new Date(), 60).toISOString().slice(0, 10)
+      const task_seen = new Set<string>()
+      let search_day = new Date(today_str + 'T00:00:00')
+      while (format(search_day, 'yyyy-MM-dd') <= search_end) {
+        const day_str = format(search_day, 'yyyy-MM-dd')
+        const due = tasks_due_on(active_tasks, day_str)
+        for (const task of due) {
+          if (!task_seen.has(task.id)) {
+            task_seen.add(task.id)
+            task_items.push({ kind: 'task', date: day_str, task })
+          }
+        }
+        search_day = addDays(search_day, 1)
+      }
+
+      const all_items = [...fin_items, ...ev_items, ...task_items]
+        .sort((a, b) => a.date.localeCompare(b.date))
+      set_list_items(all_items)
+    } finally {
+      set_list_loading(false)
+    }
+  }, [today_str, refresh_key])
+
+  useEffect(() => {
+    if (main_view === 'list') void load_list_items()
+  }, [main_view, load_list_items])
+
+  // ── Day detail data ────────────────────────────────────────────────────────
 
   useEffect(() => {
     void list_events_for_date(selected_date).then(set_day_events)
     void get_day_note(selected_date).then(n => set_day_note(n?.text ?? ''))
-    // Load task logs for the selected date
     void db.taskLogs
       .where('taskId').anyOf(tasks.map(t => t.id))
       .filter(r => r.date === selected_date && r.deletedAt === null)
@@ -121,11 +276,16 @@ export function CalendarPage() {
       })
   }, [selected_date, month_events, tasks])
 
+  // ── Grid helpers ──────────────────────────────────────────────────────────
+
   const month_start = startOfMonth(current)
   const month_end   = endOfMonth(current)
   const grid_start  = startOfWeek(month_start, { weekStartsOn: 1 })
-  const grid_end    = endOfWeek(month_end,   { weekStartsOn: 1 })
-  const days        = eachDayOfInterval({ start: grid_start, end: grid_end })
+  const grid_end    = endOfWeek(month_end,     { weekStartsOn: 1 })
+  const month_days  = eachDayOfInterval({ start: grid_start, end: grid_end })
+
+  const week_start  = startOfWeek(current, { weekStartsOn: 1 })
+  const week_days   = eachDayOfInterval({ start: week_start, end: endOfWeek(current, { weekStartsOn: 1 }) })
 
   const events_map: Record<string, CalendarEvent[]> = {}
   for (const ev of month_events) {
@@ -133,14 +293,16 @@ export function CalendarPage() {
     events_map[ev.date].push(ev)
   }
 
+  // ── Handlers ──────────────────────────────────────────────────────────────
+
   async function handle_event_saved(_event: CalendarEvent) {
     set_show_form(false)
     set_editing_event(null)
     await load_month()
     if (uid && data_key) {
       const all_events = await live(db.events).toArray()
-      const reminders = build_upcoming_reminders(all_events, new Date(), 14)
-      void schedule_reminder_jobs(uid, data_key, reminders)
+      const event_reminders = build_upcoming_reminders(all_events, new Date(), 14)
+      void schedule_reminder_jobs(uid, data_key, event_reminders)
     }
   }
 
@@ -161,7 +323,6 @@ export function CalendarPage() {
     set_log_saving(task.id)
     try {
       await save_task_log(new_task_log(task.id, selected_date, status))
-      // Reload logs for selected date
       const logs = await db.taskLogs
         .where('taskId').anyOf(tasks.map(t => t.id))
         .filter(r => r.date === selected_date && r.deletedAt === null)
@@ -174,30 +335,376 @@ export function CalendarPage() {
     }
   }
 
-  const today_str = format(new Date(), 'yyyy-MM-dd')
+  // Navigate prev/next based on current view
+  function nav_prev() {
+    if (cal_sub === 'month') set_current(subMonths(current, 1))
+    else if (cal_sub === 'week') set_current(subWeeks(current, 1))
+    else set_selected_date(format(subDays(new Date(selected_date + 'T00:00:00'), 1), 'yyyy-MM-dd'))
+  }
+  function nav_next() {
+    if (cal_sub === 'month') set_current(addMonths(current, 1))
+    else if (cal_sub === 'week') set_current(addWeeks(current, 1))
+    else set_selected_date(format(addDays(new Date(selected_date + 'T00:00:00'), 1), 'yyyy-MM-dd'))
+  }
+
+  function nav_label(): string {
+    if (cal_sub === 'month') return format(current, 'MMMM yyyy')
+    if (cal_sub === 'week') {
+      const ws = startOfWeek(current, { weekStartsOn: 1 })
+      const we = endOfWeek(current,   { weekStartsOn: 1 })
+      return `${format(ws, 'd MMM')} – ${format(we, 'd MMM yyyy')}`
+    }
+    return format(new Date(selected_date + 'T00:00:00'), 'EEE, d MMM yyyy')
+  }
+
+  // ── Day detail panel (shared between month/week/day views) ─────────────────
+
+  function render_day_detail() {
+    return (
+      <div className="px-4 pt-3 pb-24">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-sm font-semibold text-gray-700">
+            {selected_date === today_str
+              ? 'Today'
+              : format(new Date(selected_date + 'T00:00:00'), 'EEE, d MMM yyyy')}
+          </h2>
+          <button
+            onClick={() => { set_editing_event(null); set_show_form(true) }}
+            className="flex items-center gap-1 text-xs font-medium text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-full"
+          >
+            <span className="text-base leading-none">+</span> Add event
+          </button>
+        </div>
+
+        {/* Events */}
+        {day_events.length > 0 ? (
+          <div className="space-y-2 mb-4">
+            {day_events.map(ev => {
+              const yr  = parseInt(selected_date.slice(0, 4))
+              const sub = event_subtitle(ev, yr)
+              const countdown = countdown_label(ev.date, today_str)
+              return (
+                <div key={ev.id} className="bg-white rounded-xl p-3 shadow-sm border border-gray-100">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-start gap-2 flex-1 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1"
+                        style={{ backgroundColor: EVENT_COLORS[ev.type] }}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-900">{ev.title}</p>
+                        {sub && <p className="text-xs text-gray-500 mt-0.5">{sub}</p>}
+                        {countdown && countdown !== 'Today' && (
+                          <p className="text-xs text-indigo-500 mt-0.5">{countdown}</p>
+                        )}
+                        {ev.giftNotes && (
+                          <p className="text-xs text-amber-600 mt-1 italic">{ev.giftNotes}</p>
+                        )}
+                        {ev.notes && <p className="text-xs text-gray-500 mt-1">{ev.notes}</p>}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 ml-2 flex-shrink-0">
+                      <button
+                        onClick={() => { set_editing_event(ev); set_show_form(true) }}
+                        className="text-xs text-gray-400 hover:text-gray-600 p-1"
+                      >
+                        Edit
+                      </button>
+                      {deleting_id === ev.id ? (
+                        <span className="flex items-center gap-1.5">
+                          <span className="text-xs text-gray-500">Delete?</span>
+                          <button onClick={() => handle_delete(ev.id)} className="text-xs text-red-600 font-medium">Yes</button>
+                          <button onClick={() => set_deleting_id(null)} className="text-xs text-gray-400">No</button>
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => set_deleting_id(ev.id)}
+                          className="text-xs text-red-400 hover:text-red-600 p-1"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-gray-400 mb-4">No events on this day.</p>
+        )}
+
+        {/* Financial dates */}
+        {(fin_dates_map[selected_date]?.length ?? 0) > 0 && (
+          <div className="mb-4">
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Financial</p>
+            <div className="space-y-1.5">
+              {(fin_dates_map[selected_date] ?? []).map((fd, i) => (
+                <div key={i} className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-xl px-3 py-2.5">
+                  <p className="text-sm text-gray-700">{fd.label || FIN_DATE_LABELS[fd.kind] || fd.kind}</p>
+                  {fd.amount && fd.amount !== '0' && (
+                    <p className="text-sm font-semibold text-amber-700">
+                      ₹{parseFloat(fd.amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Tasks */}
+        {tasks_due_on(tasks, selected_date).length > 0 && (
+          <div className="mb-4">
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Tasks</p>
+            <div className="space-y-1.5">
+              {tasks_due_on(tasks, selected_date).map(task => {
+                const log     = selected_logs[task.id]
+                const is_done = log?.status === 'done'
+                const is_skip = log?.status === 'skipped'
+                return (
+                  <div
+                    key={task.id}
+                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 border
+                      ${is_done ? 'bg-green-50 border-green-200' : is_skip ? 'bg-gray-50 border-gray-200' : 'bg-white border-gray-100'}`}
+                  >
+                    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${PRIORITY_DOT[task.priority]}`} />
+                    <p className={`text-sm flex-1 ${is_done ? 'line-through text-gray-400' : 'text-gray-700'}`}>
+                      {task.title}
+                    </p>
+                    {log ? (
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-lg flex-shrink-0
+                        ${is_done ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                        {is_done ? 'Done ✓' : 'Skipped'}
+                      </span>
+                    ) : (
+                      <div className="flex gap-1 flex-shrink-0">
+                        <button
+                          onClick={() => handle_task_log(task, 'done')}
+                          disabled={log_saving === task.id}
+                          className="text-xs font-semibold text-white bg-indigo-600 px-2 py-1 rounded-lg disabled:opacity-50"
+                        >
+                          Done
+                        </button>
+                        <button
+                          onClick={() => handle_task_log(task, 'skipped')}
+                          disabled={log_saving === task.id}
+                          className="text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-1 rounded-lg disabled:opacity-50"
+                        >
+                          Skip
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Day note */}
+        <div className="mb-4">
+          <textarea
+            value={day_note}
+            onChange={e => set_day_note(e.target.value)}
+            onBlur={handle_note_blur}
+            placeholder="Notes for this day…"
+            rows={3}
+            className="w-full text-sm bg-white border border-gray-200 rounded-xl px-3 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+          {note_saving && <p className="text-xs text-gray-400 mt-1">Saving…</p>}
+        </div>
+      </div>
+    )
+  }
+
+  // ── Day cell renderer (shared for month + week grids) ──────────────────────
+
+  function render_day_cell(day: Date, is_outside = false) {
+    const day_str    = format(day, 'yyyy-MM-dd')
+    const is_today_d = isToday(day)
+    const is_sel     = day_str === selected_date
+    const dot_events = events_map[day_str] ?? []
+    const has_fin    = (fin_dates_map[day_str]?.length ?? 0) > 0
+    const has_tasks  = (task_dates_map[day_str]?.length ?? 0) > 0
+
+    return (
+      <button
+        key={day_str}
+        onClick={() => set_selected_date(day_str)}
+        className={`flex flex-col items-center pt-1.5 pb-1 rounded-xl mx-0.5 my-0.5 transition-colors
+          ${is_outside ? 'opacity-25' : ''}
+          ${is_sel && !is_today_d ? 'bg-indigo-50' : ''}
+          ${!is_sel && !is_today_d ? 'hover:bg-gray-50 active:bg-gray-100' : ''}
+        `}
+      >
+        <span className={`text-sm w-7 h-7 flex items-center justify-center rounded-full
+          ${is_today_d ? 'bg-indigo-600 text-white font-semibold' : 'text-gray-800'}
+        `}>
+          {format(day, 'd')}
+        </span>
+        <div className="flex gap-0.5 mt-0.5 h-2 items-center">
+          {dot_events.slice(0, 3).map((ev, i) => (
+            <span
+              key={i}
+              className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+              style={{ backgroundColor: EVENT_COLORS[ev.type] }}
+            />
+          ))}
+          {has_fin && (
+            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-amber-400" />
+          )}
+          {has_tasks && (
+            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-teal-400" />
+          )}
+        </div>
+      </button>
+    )
+  }
+
+  // ── List view helpers ──────────────────────────────────────────────────────
+
+  function list_item_group_key(item: ListItem): string {
+    if (list_group === 'month') return item.date.slice(0, 7) // YYYY-MM
+    if (list_group === 'type') {
+      if (item.kind === 'financial') return FIN_KIND_GROUP[item.fin.kind] ?? FIN_DATE_LABELS[item.fin.kind] ?? item.fin.kind
+      if (item.kind === 'event')     return item.ev.type.charAt(0).toUpperCase() + item.ev.type.slice(1) + 's'
+      return 'Tasks'
+    }
+    // account grouping
+    if (item.kind === 'financial') return acc_name_map[item.fin.accountId] || 'No account'
+    return 'Personal'
+  }
+
+  function list_group_label(key: string): string {
+    if (list_group === 'month') {
+      const [y, m] = key.split('-').map(Number)
+      return format(new Date(y, m - 1, 1), 'MMMM yyyy')
+    }
+    return key
+  }
+
+  function render_list_item(item: ListItem) {
+    const date_label = (() => {
+      const d = new Date(item.date + 'T00:00:00')
+      if (item.date === today_str) return 'Today'
+      return format(d, 'd MMM')
+    })()
+
+    const border_color = (() => {
+      if (item.kind === 'financial') return 'border-l-amber-400'
+      if (item.kind === 'task')      return 'border-l-teal-400'
+      return 'border-l-transparent'
+    })()
+
+    const ev_color = item.kind === 'event' ? EVENT_COLORS[item.ev.type] : undefined
+
+    const label = (() => {
+      if (item.kind === 'financial') return item.fin.label || FIN_DATE_LABELS[item.fin.kind] || item.fin.kind
+      if (item.kind === 'event')     return item.ev.title
+      return item.task.title
+    })()
+
+    const sub = (() => {
+      if (item.kind === 'financial') {
+        const amt = parseFloat(item.fin.amount)
+        const acc = acc_name_map[item.fin.accountId]
+        const parts = []
+        if (amt > 0) parts.push(`₹${amt.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`)
+        if (acc)     parts.push(acc)
+        return parts.join('  ·  ') || null
+      }
+      if (item.kind === 'event') {
+        const yr  = parseInt(item.date.slice(0, 4))
+        return event_subtitle(item.ev, yr)
+      }
+      return null
+    })()
+
+    return (
+      <div
+        key={`${item.kind}_${item.kind === 'financial' ? item.fin.sourceId + item.fin.kind : item.kind === 'event' ? item.ev.id : item.task.id}_${item.date}`}
+        className={`flex items-center gap-3 bg-white rounded-xl px-3 py-2.5 shadow-sm border border-gray-100 border-l-4 ${border_color}`}
+      >
+        {ev_color ? (
+          <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: ev_color }} />
+        ) : (
+          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${item.kind === 'financial' ? 'bg-amber-400' : 'bg-teal-400'}`} />
+        )}
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-gray-900 truncate">{label}</p>
+          {sub && <p className="text-xs text-gray-500 mt-0.5">{sub}</p>}
+        </div>
+        <span className="text-xs font-medium text-gray-400 flex-shrink-0 bg-gray-50 px-2 py-1 rounded-lg">{date_label}</span>
+      </div>
+    )
+  }
+
+  function render_list_view() {
+    if (list_loading) {
+      return <div className="flex items-center justify-center py-20 text-sm text-gray-400">Loading…</div>
+    }
+
+    // Build grouped structure
+    const groups: Array<{ key: string; items: ListItem[] }> = []
+    const group_map = new Map<string, ListItem[]>()
+
+    for (const item of list_items) {
+      const key = list_item_group_key(item)
+      if (!group_map.has(key)) {
+        group_map.set(key, [])
+        groups.push({ key, items: group_map.get(key)! })
+      }
+      group_map.get(key)!.push(item)
+    }
+
+    if (groups.length === 0) {
+      return <div className="flex items-center justify-center py-20 text-sm text-gray-400">Nothing upcoming</div>
+    }
+
+    return (
+      <div className="px-4 pb-24 space-y-6">
+        {groups.map(({ key, items }) => (
+          <div key={key}>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
+                {list_group_label(key)}
+              </p>
+              <span className="text-xs text-gray-300">{items.length}</span>
+            </div>
+            <div className="space-y-1.5">
+              {items.map(render_list_item)}
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <div className="flex flex-col h-full bg-gray-50">
       <NotificationPrompt />
 
-      {/* Month header */}
+      {/* Top nav: prev/title/next */}
       <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-gray-100">
         <button
-          onClick={() => set_current(subMonths(current, 1))}
+          onClick={nav_prev}
           className="p-2 rounded-full hover:bg-gray-100 active:bg-gray-200"
-          aria-label="Previous month"
+          aria-label="Previous"
         >
           <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path d="M15 18l-6-6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
         </button>
         <h1 className="text-base font-semibold text-gray-900">
-          {format(current, 'MMMM yyyy')}
+          {main_view === 'list' ? 'Upcoming' : nav_label()}
         </h1>
         <button
-          onClick={() => set_current(addMonths(current, 1))}
+          onClick={nav_next}
           className="p-2 rounded-full hover:bg-gray-100 active:bg-gray-200"
-          aria-label="Next month"
+          aria-label="Next"
         >
           <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path d="M9 18l6-6-6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -205,218 +712,103 @@ export function CalendarPage() {
         </button>
       </div>
 
-      {/* Day-of-week headers */}
-      <div className="grid grid-cols-7 px-2 bg-white">
-        {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
-          <div key={d} className="text-center text-xs font-medium text-gray-400 py-1">{d}</div>
-        ))}
-      </div>
-
-      {/* Month grid */}
-      <div className="grid grid-cols-7 px-2 bg-white pb-2">
-        {days.map(day => {
-          const day_str    = format(day, 'yyyy-MM-dd')
-          const outside    = !isSameMonth(day, current)
-          const is_today   = isToday(day)
-          const is_selected = day_str === selected_date
-          const dot_events  = events_map[day_str] ?? []
-          const has_fin     = (fin_dates_map[day_str]?.length ?? 0) > 0
-          const has_tasks   = (task_dates_map[day_str]?.length ?? 0) > 0
-
-          return (
+      {/* View toggle bar */}
+      <div className="bg-white border-b border-gray-100 px-4 py-2 flex items-center justify-between gap-2">
+        {/* Calendar / List toggle */}
+        <div className="flex gap-1 bg-gray-100 rounded-lg p-0.5">
+          {(['calendar', 'list'] as const).map(v => (
             <button
-              key={day_str}
-              onClick={() => set_selected_date(day_str)}
-              className={`flex flex-col items-center pt-1.5 pb-1 rounded-xl mx-0.5 my-0.5 transition-colors
-                ${outside ? 'opacity-25' : ''}
-                ${is_selected && !is_today ? 'bg-indigo-50' : ''}
-                ${!is_selected && !is_today ? 'hover:bg-gray-50 active:bg-gray-100' : ''}
-              `}
+              key={v}
+              onClick={() => set_main_view(v)}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors capitalize
+                ${main_view === v ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}
             >
-              <span className={`text-sm w-7 h-7 flex items-center justify-center rounded-full
-                ${is_today ? 'bg-indigo-600 text-white font-semibold' : 'text-gray-800'}
-              `}>
-                {format(day, 'd')}
-              </span>
-              {/* Up to 3 event dots + amber dot for financial dates */}
-              <div className="flex gap-0.5 mt-0.5 h-2 items-center">
-                {dot_events.slice(0, 3).map((ev, i) => (
-                  <span
-                    key={i}
-                    className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: EVENT_COLORS[ev.type] }}
-                  />
-                ))}
-                {has_fin && (
-                  <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-amber-400" />
-                )}
-                {has_tasks && (
-                  <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-teal-400" />
-                )}
-              </div>
+              {v}
             </button>
-          )
-        })}
-      </div>
-
-      {/* Day detail panel */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="px-4 pt-3 pb-24">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-gray-700">
-              {selected_date === today_str
-                ? 'Today'
-                : format(new Date(selected_date + 'T00:00:00'), 'EEE, d MMM yyyy')}
-            </h2>
-            <button
-              onClick={() => { set_editing_event(null); set_show_form(true) }}
-              className="flex items-center gap-1 text-xs font-medium text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-full"
-            >
-              <span className="text-base leading-none">+</span> Add event
-            </button>
-          </div>
-
-          {/* Events */}
-          {day_events.length > 0 ? (
-            <div className="space-y-2 mb-4">
-              {day_events.map(ev => {
-                const yr  = parseInt(selected_date.slice(0, 4))
-                const sub = event_subtitle(ev, yr)
-                const countdown = countdown_label(ev.date, today_str)
-                return (
-                  <div key={ev.id} className="bg-white rounded-xl p-3 shadow-sm border border-gray-100">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-start gap-2 flex-1 min-w-0">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1"
-                          style={{ backgroundColor: EVENT_COLORS[ev.type] }}
-                        />
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-gray-900">{ev.title}</p>
-                          {sub && <p className="text-xs text-gray-500 mt-0.5">{sub}</p>}
-                          {countdown && countdown !== 'Today' && (
-                            <p className="text-xs text-indigo-500 mt-0.5">{countdown}</p>
-                          )}
-                          {ev.giftNotes && (
-                            <p className="text-xs text-amber-600 mt-1 italic">{ev.giftNotes}</p>
-                          )}
-                          {ev.notes && <p className="text-xs text-gray-500 mt-1">{ev.notes}</p>}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 ml-2 flex-shrink-0">
-                        <button
-                          onClick={() => { set_editing_event(ev); set_show_form(true) }}
-                          className="text-xs text-gray-400 hover:text-gray-600 p-1"
-                        >
-                          Edit
-                        </button>
-                        {deleting_id === ev.id ? (
-                          <span className="flex items-center gap-1.5">
-                            <span className="text-xs text-gray-500">Delete?</span>
-                            <button onClick={() => handle_delete(ev.id)} className="text-xs text-red-600 font-medium">Yes</button>
-                            <button onClick={() => set_deleting_id(null)} className="text-xs text-gray-400">No</button>
-                          </span>
-                        ) : (
-                          <button
-                            onClick={() => set_deleting_id(ev.id)}
-                            className="text-xs text-red-400 hover:text-red-600 p-1"
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            <p className="text-sm text-gray-400 mb-4">No events on this day.</p>
-          )}
-
-          {(fin_dates_map[selected_date]?.length ?? 0) > 0 && (
-            <div className="mb-4">
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Financial</p>
-              <div className="space-y-1.5">
-                {(fin_dates_map[selected_date] ?? []).map((fd, i) => (
-                  <div key={i} className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-xl px-3 py-2.5">
-                    <p className="text-sm text-gray-700">{fd.label || FIN_DATE_LABELS[fd.kind] || fd.kind}</p>
-                    {fd.amount && fd.amount !== '0' && (
-                      <p className="text-sm font-semibold text-amber-700">
-                        ₹{parseFloat(fd.amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Tasks due on selected date */}
-          {tasks_due_on(tasks, selected_date).length > 0 && (
-            <div className="mb-4">
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Tasks</p>
-              <div className="space-y-1.5">
-                {tasks_due_on(tasks, selected_date).map(task => {
-                  const log     = selected_logs[task.id]
-                  const is_done = log?.status === 'done'
-                  const is_skip = log?.status === 'skipped'
-                  return (
-                    <div
-                      key={task.id}
-                      className={`flex items-center gap-3 rounded-xl px-3 py-2.5 border
-                        ${is_done ? 'bg-green-50 border-green-200' : is_skip ? 'bg-gray-50 border-gray-200' : 'bg-white border-gray-100'}`}
-                    >
-                      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${PRIORITY_DOT[task.priority]}`} />
-                      <p className={`text-sm flex-1 ${is_done ? 'line-through text-gray-400' : 'text-gray-700'}`}>
-                        {task.title}
-                      </p>
-                      {log ? (
-                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-lg flex-shrink-0
-                          ${is_done ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                          {is_done ? 'Done ✓' : 'Skipped'}
-                        </span>
-                      ) : (
-                        <div className="flex gap-1 flex-shrink-0">
-                          <button
-                            onClick={() => handle_task_log(task, 'done')}
-                            disabled={log_saving === task.id}
-                            className="text-xs font-semibold text-white bg-indigo-600 px-2 py-1 rounded-lg disabled:opacity-50"
-                          >
-                            Done
-                          </button>
-                          <button
-                            onClick={() => handle_task_log(task, 'skipped')}
-                            disabled={log_saving === task.id}
-                            className="text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-1 rounded-lg disabled:opacity-50"
-                          >
-                            Skip
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Day note */}
-          <div className="mb-4">
-            <textarea
-              value={day_note}
-              onChange={e => set_day_note(e.target.value)}
-              onBlur={handle_note_blur}
-              placeholder="Notes for this day…"
-              rows={3}
-              className="w-full text-sm bg-white border border-gray-200 rounded-xl px-3 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-            {note_saving && <p className="text-xs text-gray-400 mt-1">Saving…</p>}
-          </div>
+          ))}
         </div>
+
+        {/* Sub-view (calendar only) or grouping (list only) */}
+        {main_view === 'calendar' ? (
+          <div className="flex gap-1 bg-gray-100 rounded-lg p-0.5">
+            {(['day', 'week', 'month'] as const).map(v => (
+              <button
+                key={v}
+                onClick={() => set_cal_sub(v)}
+                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors capitalize
+                  ${cal_sub === v ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="flex gap-1 bg-gray-100 rounded-lg p-0.5">
+            {(['month', 'type', 'account'] as const).map(v => (
+              <button
+                key={v}
+                onClick={() => set_list_group(v)}
+                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors capitalize
+                  ${list_group === v ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Event form — full-screen modal */}
+      {/* ── Calendar view ─────────────────────────────────────────────────── */}
+      {main_view === 'calendar' && (
+        <div className="flex-1 overflow-y-auto">
+
+          {/* Month view */}
+          {cal_sub === 'month' && (
+            <>
+              {/* Day-of-week headers */}
+              <div className="grid grid-cols-7 px-2 bg-white">
+                {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
+                  <div key={d} className="text-center text-xs font-medium text-gray-400 py-1">{d}</div>
+                ))}
+              </div>
+              {/* Grid */}
+              <div className="grid grid-cols-7 px-2 bg-white pb-2">
+                {month_days.map(day => render_day_cell(day, !isSameMonth(day, current)))}
+              </div>
+              {/* Day detail */}
+              {render_day_detail()}
+            </>
+          )}
+
+          {/* Week view */}
+          {cal_sub === 'week' && (
+            <>
+              <div className="grid grid-cols-7 px-2 bg-white">
+                {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
+                  <div key={d} className="text-center text-xs font-medium text-gray-400 py-1">{d}</div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 px-2 bg-white pb-2">
+                {week_days.map(day => render_day_cell(day, false))}
+              </div>
+              {render_day_detail()}
+            </>
+          )}
+
+          {/* Day view */}
+          {cal_sub === 'day' && render_day_detail()}
+
+        </div>
+      )}
+
+      {/* ── List view ─────────────────────────────────────────────────────── */}
+      {main_view === 'list' && (
+        <div className="flex-1 overflow-y-auto pt-3">
+          {render_list_view()}
+        </div>
+      )}
+
+      {/* Event form modal */}
       {show_form && (
         <EventForm
           initial={editing_event}

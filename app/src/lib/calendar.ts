@@ -1,6 +1,6 @@
 import { db, newRecord, softDelete, live } from './db'
 import { enqueue_outbox } from './outbox'
-import type { CalendarEvent, DayNote, EventType } from './types'
+import type { CalendarEvent, DayNote, EventType, FinancialDate, FinancialDateKind } from './types'
 
 // ── Colors ────────────────────────────────────────────────────────────────────
 
@@ -97,6 +97,56 @@ export function build_upcoming_reminders(
   }
 
   return result
+}
+
+// Default reminder offsets (in minutes) per financial date kind.
+const FIN_REMINDER_OFFSETS: Partial<Record<FinancialDateKind, number>> = {
+  loan_emi:        1440,  // 1 day before
+  rd_debit:        1440,
+  bill_due:        1440,
+  card_due:        2880,  // 2 days before — extra buffer for CC payment
+  card_emi:        1440,
+  card_statement:     0,  // notify on close date (time to review bill)
+  fd_maturity:   10080,  // 7 days before
+  rd_maturity:   10080,
+  sip:            1440,
+}
+
+export function build_financial_reminders(
+  fin_dates: FinancialDate[],
+  today: Date,
+  days_ahead = 14,
+): UpcomingReminder[] {
+  const horizon = new Date(today.getTime() + days_ahead * 86_400_000)
+  const result: UpcomingReminder[] = []
+
+  for (const fd of fin_dates) {
+    const offset_min = FIN_REMINDER_OFFSETS[fd.kind]
+    if (offset_min === undefined) continue
+    const event_midnight = new Date(fd.date + 'T00:00:00Z')
+    const fire_at = new Date(event_midnight.getTime() - offset_min * 60_000)
+    if (fire_at > today && fire_at <= horizon) {
+      const amount = parseFloat(fd.amount)
+      const body = amount > 0
+        ? `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })} due on ${fd.date}`
+        : `Due on ${fd.date}`
+      result.push({
+        event_id: `fin_${fd.kind}_${fd.sourceId}`,
+        title: fd.label,
+        body,
+        fire_at,
+      })
+    }
+  }
+
+  return result
+}
+
+// Returns the YYYY-MM-DD for a yearly event's next occurrence on or after today.
+export function next_yearly_occurrence(base_date: string, today: string): string {
+  const this_year = parseInt(today.slice(0, 4))
+  const this_year_date = expand_yearly_to_year(base_date, this_year)
+  return this_year_date >= today ? this_year_date : expand_yearly_to_year(base_date, this_year + 1)
 }
 
 // ── Month / date queries ──────────────────────────────────────────────────────
