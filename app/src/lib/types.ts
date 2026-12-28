@@ -130,6 +130,7 @@ export interface Loan extends BaseRecord {
   prepayments: LoanPrepayment[]
   rateChanges: LoanRateChange[]
   emiHolidays: LoanEmiHoliday[]
+  lastEmiDateOverride: string | null  // override the computed last EMI date (yyyy-MM-dd)
   // remainingBalance and endDate are computed
 }
 

@@ -233,8 +233,13 @@ export function ReportsPage() {
 
         const now = new Date()
         const loan_liability = nw_loans.filter(l => !l.deletedAt).reduce((s, l) => {
-          const months_elapsed = Math.max(0, differenceInMonths(now, new Date(l.startDate)))
-          const remaining = Math.max(0, l.tenureMonths - months_elapsed)
+          let remaining: number
+          if (l.lastEmiDateOverride) {
+            remaining = Math.max(0, differenceInMonths(new Date(l.lastEmiDateOverride), now))
+          } else {
+            const months_elapsed = Math.max(0, differenceInMonths(now, new Date(l.startDate)))
+            remaining = Math.max(0, l.tenureMonths - months_elapsed)
+          }
           return s + remaining * parseFloat(l.emiAmount)
         }, 0)
         const cc_liability = Object.entries(nw_balances).reduce((s, [id, b]) =>

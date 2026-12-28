@@ -1,4 +1,4 @@
-import { addMonths, getDaysInMonth, format, addDays, differenceInMonths } from 'date-fns'
+import { addMonths, getDaysInMonth, format, addDays } from 'date-fns'
 import { RRule } from 'rrule'
 import {
   fd_maturity_date, fd_net_maturity, fd_payout_schedule,
@@ -73,14 +73,20 @@ export function compute_financial_dates(
   for (const loan of loans) {
     if (loan.deletedAt) continue
     const start = new Date(loan.startDate)
-    const end_month = addMonths(start, loan.tenureMonths)
-    let d = new Date(start)
-    d = addMonths(d, 1) // first EMI is 1 month after start
-    while (d <= end_month) {
+    const end_date = loan.lastEmiDateOverride
+      ?? clamp_to_month(
+          addMonths(start, loan.tenureMonths).getFullYear(),
+          addMonths(start, loan.tenureMonths).getMonth(),
+          loan.emiDay,
+        )
+    let d = addMonths(start, 1) // first EMI is 1 month after start
+    while (d.toISOString().slice(0, 10) <= end_date) {
       const y = d.getFullYear()
       const m = d.getMonth()
       const date = clamp_to_month(y, m, loan.emiDay)
-      add(date, 'loan_emi', loan.id, loan.emiAmount, `${loan.name} EMI`, loan.payingAccountId ?? '')
+      if (date <= end_date) {
+        add(date, 'loan_emi', loan.id, loan.emiAmount, `${loan.name} EMI`, loan.payingAccountId ?? '')
+      }
       d = addMonths(d, 1)
     }
   }
@@ -224,13 +230,9 @@ export function compute_forecast(
   // Loan EMIs (outflow — negative amount)
   for (const loan of loans) {
     if (loan.deletedAt) continue
-    // Last EMI falls on emiDay of the month that is tenureMonths after startDate
     const last_emi_month = addMonths(new Date(loan.startDate), loan.tenureMonths)
-    const loan_end = clamp_to_month(
-      last_emi_month.getFullYear(),
-      last_emi_month.getMonth(),
-      loan.emiDay,
-    )
+    const loan_end = loan.lastEmiDateOverride
+      ?? clamp_to_month(last_emi_month.getFullYear(), last_emi_month.getMonth(), loan.emiDay)
     if (loan_end < range_start) continue
     let d = addMonths(new Date(loan.startDate), 1)
     while (d.toISOString().slice(0, 10) <= range_end) {

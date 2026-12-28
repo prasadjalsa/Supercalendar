@@ -14,7 +14,7 @@ import {
   list_fds, delete_fd,
   list_rds, delete_rd,
   list_income_sources, delete_income_source,
-  list_investments, delete_investment, save_investment,
+  list_investments, delete_investment,
   list_bills, delete_bill, save_bill,
 } from '../lib/money'
 import {

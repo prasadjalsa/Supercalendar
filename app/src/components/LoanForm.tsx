@@ -23,8 +23,9 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
   const [rate,         set_rate]         = useState(initial?.interestRate ?? '')
   const [rate_type,    set_rate_type]    = useState<'fixed' | 'floating'>(initial?.rateType ?? 'fixed')
   const [tenure,       set_tenure]       = useState(String(initial?.tenureMonths ?? ''))
-  const [emi_day,      set_emi_day]      = useState(String(initial?.emiDay ?? 1))
-  const [start_date,   set_start_date]   = useState(initial?.startDate ?? today_str)
+  const [emi_day,          set_emi_day]          = useState(String(initial?.emiDay ?? 1))
+  const [start_date,       set_start_date]       = useState(initial?.startDate ?? today_str)
+  const [last_emi_override, set_last_emi_override] = useState(initial?.lastEmiDateOverride ?? '')
 
   // Detect whether the stored emiAmount was previously customised
   const [emi_mode, set_emi_mode] = useState<'calculated' | 'custom'>(() => {
@@ -91,6 +92,7 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
         prepayments:   initial?.prepayments ?? [],
         rateChanges:   initial?.rateChanges ?? [],
         emiHolidays:   initial?.emiHolidays ?? [],
+        lastEmiDateOverride: last_emi_override || null,
       }
       const record: Loan = initial
         ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
@@ -229,6 +231,17 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
               onChange={e => set_start_date(e.target.value)}
               className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">Last EMI date (optional override)</label>
+            <input
+              type="date"
+              value={last_emi_override}
+              onChange={e => set_last_emi_override(e.target.value)}
+              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <p className="text-xs text-gray-400 mt-1">Leave blank to compute from start date + tenure. Set this if the actual final EMI date differs.</p>
           </div>
 
           {preview_emi && (
