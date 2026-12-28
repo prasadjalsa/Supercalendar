@@ -41,6 +41,7 @@ import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import { useSyncStats } from '../hooks/useSyncStats'
 import { SyncIndicator } from '../components/SyncIndicator'
 import { enqueue_all_local_data } from '../lib/outbox'
+import { flush_outbox } from '../lib/sync'
 import { fmt_currency, time_ago } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
 import type {
@@ -333,14 +334,17 @@ export function ProfilePage() {
   }
 
   async function handle_push_all() {
+    if (!uid || !data_key) return
     set_push_loading(true)
     set_push_msg('')
     try {
       const count = await enqueue_all_local_data()
-      set_push_msg(`${count} items queued — syncing now`)
+      set_push_msg(`Pushing ${count} items…`)
+      await flush_outbox(uid, data_key)
+      set_push_msg(`${count} items pushed to cloud`)
       setTimeout(() => set_push_msg(''), 6000)
     } catch {
-      set_push_msg('Failed to queue — please try again')
+      set_push_msg('Push failed — check your connection and try again')
     } finally {
       set_push_loading(false)
     }
@@ -1312,10 +1316,10 @@ export function ProfilePage() {
         {/* Push all local data */}
         <button
           onClick={handle_push_all}
-          disabled={push_loading || !sync_stats.is_online}
+          disabled={push_loading || !sync_stats.is_online || !data_key}
           className="w-full text-left text-sm text-indigo-600 py-2 disabled:opacity-50"
         >
-          {push_loading ? 'Queueing…' : 'Push all local data to cloud'}
+          {push_loading ? 'Pushing…' : 'Push all local data to cloud'}
         </button>
         {push_msg && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{push_msg}</p>}
       </Section>

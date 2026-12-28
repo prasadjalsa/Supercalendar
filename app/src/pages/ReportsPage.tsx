@@ -67,7 +67,8 @@ export function ReportsPage() {
   const [rpt_task_logs,        set_rpt_task_logs]        = useState<TaskLog[]>([])
   const [rpt_loading,          set_rpt_loading]          = useState(false)
 
-  const [what_if_items,     set_what_if_items]     = useState<WhatIfItem[]>([])
+  const [what_if_items,       set_what_if_items]       = useState<WhatIfItem[]>([])
+  const [expanded_commitment, set_expanded_commitment] = useState<string | null>(null)
   const [show_what_if_form, set_show_what_if_form] = useState(false)
   const [wi_label,          set_wi_label]          = useState('')
   const [wi_amount,         set_wi_amount]         = useState('')
@@ -865,39 +866,195 @@ export function ReportsPage() {
                     )}
                     <div className="divide-y divide-gray-50 dark:divide-gray-700">
                       {commitments.loans_amt > 0 && (
-                        <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600 dark:text-gray-300">Loan EMIs</p>
-                          <p className="text-sm font-semibold text-red-500">{fmt_currency(commitments.loans_amt, settings.currencySymbol)}</p>
+                        <div>
+                          <button
+                            onClick={() => set_expanded_commitment(expanded_commitment === 'loans' ? null : 'loans')}
+                            className="w-full flex items-center justify-between px-4 py-2.5"
+                          >
+                            <p className="text-sm text-gray-600 dark:text-gray-300">Loan EMIs</p>
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold text-red-500">{fmt_currency(commitments.loans_amt, settings.currencySymbol)}</p>
+                              <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${expanded_commitment === 'loans' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M6 9l6 6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            </div>
+                          </button>
+                          {expanded_commitment === 'loans' && (
+                            <div className="border-t border-gray-50 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30 divide-y divide-gray-100 dark:divide-gray-700/50">
+                              {active_loans.filter(l => {
+                                if (l.tenureMonths === 0) return true
+                                return Math.max(0, differenceInMonths(now, new Date(l.startDate))) < l.tenureMonths
+                              }).map(loan => (
+                                <div key={loan.id} className="flex items-center justify-between px-6 py-2">
+                                  <p className="text-xs text-gray-500 dark:text-gray-400">{loan.name}</p>
+                                  <p className="text-xs font-medium text-red-400">{fmt_currency(parseFloat(loan.emiAmount), settings.currencySymbol)}/mo</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                       {commitments.sip_amt > 0 && (
-                        <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600 dark:text-gray-300">SIPs</p>
-                          <p className="text-sm font-semibold text-indigo-600">{fmt_currency(commitments.sip_amt, settings.currencySymbol)}</p>
+                        <div>
+                          <button
+                            onClick={() => set_expanded_commitment(expanded_commitment === 'sips' ? null : 'sips')}
+                            className="w-full flex items-center justify-between px-4 py-2.5"
+                          >
+                            <p className="text-sm text-gray-600 dark:text-gray-300">SIPs</p>
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold text-indigo-600">{fmt_currency(commitments.sip_amt, settings.currencySymbol)}</p>
+                              <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${expanded_commitment === 'sips' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M6 9l6 6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            </div>
+                          </button>
+                          {expanded_commitment === 'sips' && (
+                            <div className="border-t border-gray-50 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30 divide-y divide-gray-100 dark:divide-gray-700/50">
+                              {nw_investments.filter(i => !i.deletedAt && i.monthlyAmount).map(inv => (
+                                <div key={inv.id} className="flex items-center justify-between px-6 py-2">
+                                  <p className="text-xs text-gray-500 dark:text-gray-400">{inv.name}</p>
+                                  <p className="text-xs font-medium text-indigo-500">{fmt_currency(parseFloat(inv.monthlyAmount!), settings.currencySymbol)}/mo</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                       {commitments.rd_amt > 0 && (
-                        <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600 dark:text-gray-300">Recurring deposits</p>
-                          <p className="text-sm font-semibold text-amber-600">{fmt_currency(commitments.rd_amt, settings.currencySymbol)}</p>
+                        <div>
+                          <button
+                            onClick={() => set_expanded_commitment(expanded_commitment === 'rds' ? null : 'rds')}
+                            className="w-full flex items-center justify-between px-4 py-2.5"
+                          >
+                            <p className="text-sm text-gray-600 dark:text-gray-300">Recurring deposits</p>
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold text-amber-600">{fmt_currency(commitments.rd_amt, settings.currencySymbol)}</p>
+                              <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${expanded_commitment === 'rds' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M6 9l6 6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            </div>
+                          </button>
+                          {expanded_commitment === 'rds' && (
+                            <div className="border-t border-gray-50 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30 divide-y divide-gray-100 dark:divide-gray-700/50">
+                              {nw_rds.filter(r => !r.deletedAt && r.installments.some(i => i.status === 'scheduled' || i.status === 'shifted')).map(rd => (
+                                <div key={rd.id} className="flex items-center justify-between px-6 py-2">
+                                  <p className="text-xs text-gray-500 dark:text-gray-400">{rd.name}</p>
+                                  <p className="text-xs font-medium text-amber-500">{fmt_currency(parseFloat(rd.monthlyInstallment), settings.currencySymbol)}/mo</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                       {commitments.bills_amt > 0 && (
-                        <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600 dark:text-gray-300">Bills</p>
-                          <p className="text-sm font-semibold text-orange-500">{fmt_currency(commitments.bills_amt, settings.currencySymbol)}</p>
+                        <div>
+                          <button
+                            onClick={() => set_expanded_commitment(expanded_commitment === 'bills' ? null : 'bills')}
+                            className="w-full flex items-center justify-between px-4 py-2.5"
+                          >
+                            <p className="text-sm text-gray-600 dark:text-gray-300">Bills</p>
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold text-orange-500">{fmt_currency(commitments.bills_amt, settings.currencySymbol)}</p>
+                              <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${expanded_commitment === 'bills' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M6 9l6 6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            </div>
+                          </button>
+                          {expanded_commitment === 'bills' && (
+                            <div className="border-t border-gray-50 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30 divide-y divide-gray-100 dark:divide-gray-700/50">
+                              {rpt_bills.filter(b => !b.deletedAt).map(bill => {
+                                const cycle_months: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12 }
+                                const months = cycle_months[bill.cycle ?? 'monthly'] ?? 1
+                                const monthly_equiv = parseFloat(bill.amount) / months
+                                return (
+                                  <div key={bill.id} className="flex items-center justify-between px-6 py-2">
+                                    <div>
+                                      <p className="text-xs text-gray-500 dark:text-gray-400">{bill.name}</p>
+                                      {months > 1 && (
+                                        <p className="text-xs text-gray-400 dark:text-gray-500">{fmt_currency(parseFloat(bill.amount), settings.currencySymbol)} {bill.cycle?.replace('_', '-')}</p>
+                                      )}
+                                    </div>
+                                    <p className="text-xs font-medium text-orange-400">{fmt_currency(monthly_equiv, settings.currencySymbol)}/mo</p>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
                         </div>
                       )}
                       {commitments.ins_amt > 0 && (
-                        <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600 dark:text-gray-300">Insurance <span className="text-xs font-normal text-gray-400">(monthly avg)</span></p>
-                          <p className="text-sm font-semibold text-cyan-600">{fmt_currency(commitments.ins_amt, settings.currencySymbol)}</p>
+                        <div>
+                          <button
+                            onClick={() => set_expanded_commitment(expanded_commitment === 'insurance' ? null : 'insurance')}
+                            className="w-full flex items-center justify-between px-4 py-2.5"
+                          >
+                            <p className="text-sm text-gray-600 dark:text-gray-300">Insurance <span className="text-xs font-normal text-gray-400">(monthly avg)</span></p>
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold text-cyan-600">{fmt_currency(commitments.ins_amt, settings.currencySymbol)}</p>
+                              <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${expanded_commitment === 'insurance' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M6 9l6 6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            </div>
+                          </button>
+                          {expanded_commitment === 'insurance' && (
+                            <div className="border-t border-gray-50 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30 divide-y divide-gray-100 dark:divide-gray-700/50">
+                              {rpt_insurances.filter(i => !i.deletedAt).map(ins => {
+                                const ins_freq: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, annual: 12 }
+                                const freq = ins_freq[ins.frequency] ?? 1
+                                const monthly_equiv = parseFloat(ins.premium) / freq
+                                return (
+                                  <div key={ins.id} className="flex items-center justify-between px-6 py-2">
+                                    <div>
+                                      <p className="text-xs text-gray-500 dark:text-gray-400">{ins.name}</p>
+                                      {freq > 1 && (
+                                        <p className="text-xs text-gray-400 dark:text-gray-500">{fmt_currency(parseFloat(ins.premium), settings.currencySymbol)} {ins.frequency}</p>
+                                      )}
+                                    </div>
+                                    <p className="text-xs font-medium text-cyan-500">{fmt_currency(monthly_equiv, settings.currencySymbol)}/mo</p>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
                         </div>
                       )}
                       {commitments.sub_amt > 0 && (
-                        <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600 dark:text-gray-300">Subscriptions <span className="text-xs font-normal text-gray-400">(monthly avg)</span></p>
-                          <p className="text-sm font-semibold text-purple-600">{fmt_currency(commitments.sub_amt, settings.currencySymbol)}</p>
+                        <div>
+                          <button
+                            onClick={() => set_expanded_commitment(expanded_commitment === 'subscriptions' ? null : 'subscriptions')}
+                            className="w-full flex items-center justify-between px-4 py-2.5"
+                          >
+                            <p className="text-sm text-gray-600 dark:text-gray-300">Subscriptions <span className="text-xs font-normal text-gray-400">(monthly avg)</span></p>
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold text-purple-600">{fmt_currency(commitments.sub_amt, settings.currencySymbol)}</p>
+                              <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${expanded_commitment === 'subscriptions' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M6 9l6 6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            </div>
+                          </button>
+                          {expanded_commitment === 'subscriptions' && (
+                            <div className="border-t border-gray-50 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30 divide-y divide-gray-100 dark:divide-gray-700/50">
+                              {rpt_subscriptions.filter(s => !s.deletedAt).map(sub => {
+                                const amt = parseFloat(sub.amount)
+                                let monthly_equiv: number
+                                if (sub.cycle === 'weekly')         monthly_equiv = (amt * 52) / 12
+                                else if (sub.cycle === 'quarterly') monthly_equiv = amt / 3
+                                else if (sub.cycle === 'annual')    monthly_equiv = amt / 12
+                                else                                monthly_equiv = amt
+                                return (
+                                  <div key={sub.id} className="flex items-center justify-between px-6 py-2">
+                                    <div>
+                                      <p className="text-xs text-gray-500 dark:text-gray-400">{sub.name}</p>
+                                      {sub.cycle !== 'monthly' && (
+                                        <p className="text-xs text-gray-400 dark:text-gray-500">{fmt_currency(amt, settings.currencySymbol)} {sub.cycle}</p>
+                                      )}
+                                    </div>
+                                    <p className="text-xs font-medium text-purple-500">{fmt_currency(monthly_equiv, settings.currencySymbol)}/mo</p>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
                         </div>
                       )}
                       <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-gray-800">
