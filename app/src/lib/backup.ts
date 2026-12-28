@@ -11,7 +11,7 @@ async function collect_data(): Promise<BackupData> {
     events, dayNotes, tasks, taskLogs, categories,
     accounts, loans, fds, rds, investments, insurances, cardEmis,
     transactions, recurringTransactions, incomeSources, bills, subscriptions,
-    yearlyExpenses, budgets, goals, splitEntries, importRules,
+    budgets, goals, splitEntries, importRules,
     settings,
   ] = await Promise.all([
     db.events.toArray(),
@@ -31,7 +31,6 @@ async function collect_data(): Promise<BackupData> {
     db.incomeSources.toArray(),
     db.bills.toArray(),
     db.subscriptions.toArray(),
-    db.yearlyExpenses.toArray(),
     db.budgets.toArray(),
     db.goals.toArray(),
     db.splitEntries.toArray(),
@@ -42,7 +41,7 @@ async function collect_data(): Promise<BackupData> {
     events, dayNotes, tasks, taskLogs, categories,
     accounts, loans, fds, rds, investments, insurances, cardEmis,
     transactions, recurringTransactions, incomeSources, bills, subscriptions,
-    yearlyExpenses, budgets, goals, splitEntries, importRules,
+    budgets, goals, splitEntries, importRules,
     settings,
   }
 }
@@ -139,7 +138,7 @@ export async function importData(
       db.events, db.dayNotes, db.tasks, db.taskLogs, db.categories,
       db.accounts, db.loans, db.fds, db.rds, db.investments,
       db.insurances, db.cardEmis, db.transactions, db.recurringTransactions,
-      db.incomeSources, db.bills, db.subscriptions, db.yearlyExpenses,
+      db.incomeSources, db.bills, db.subscriptions,
       db.budgets, db.goals, db.splitEntries, db.importRules, db.settings,
     ], async () => {
       await Promise.all([
@@ -160,7 +159,6 @@ export async function importData(
         db.incomeSources.bulkPut(data.incomeSources),
         db.bills.bulkPut(data.bills),
         db.subscriptions.bulkPut(data.subscriptions),
-        db.yearlyExpenses.bulkPut(data.yearlyExpenses),
         db.budgets.bulkPut(data.budgets),
         db.goals.bulkPut(data.goals),
         db.splitEntries.bulkPut(data.splitEntries),

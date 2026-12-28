@@ -7,7 +7,7 @@ import {
 } from './finance'
 import type {
   Account, CreditCard, Loan, FD, RD, CardEMI, IncomeSource, Investment, Bill,
-  Insurance, Subscription, YearlyExpense,
+  Insurance, Subscription,
   FinancialDate, FinancialDateKind, FinancialDateStatus, ForecastItem,
 } from './types'
 
@@ -74,7 +74,6 @@ export function compute_financial_dates(
   income_sources: IncomeSource[] = [],
   insurances: Insurance[] = [],
   subscriptions: Subscription[] = [],
-  yearly_expenses: YearlyExpense[] = [],
 ): FinancialDate[] {
   const results: FinancialDate[] = []
 
@@ -316,20 +315,6 @@ export function compute_financial_dates(
     }
   }
 
-  // Yearly expenses
-  for (const ye of yearly_expenses) {
-    if (ye.deletedAt) continue
-    const [mm, dd] = ye.dueDate.split('-').map(Number)
-    const rs_year = new Date(range_start + 'T12:00:00').getUTCFullYear()
-    const re_year = new Date(range_end   + 'T12:00:00').getUTCFullYear()
-    for (let yr = rs_year; yr <= re_year; yr++) {
-      const date = clamp_to_month(yr, mm - 1, dd)
-      if (in_range(date, range_start, range_end)) {
-        add(date, 'yearly_expense', ye.id, ye.amount, ye.name, ye.accountId ?? '')
-      }
-    }
-  }
-
   results.sort((a, b) => a.date.localeCompare(b.date))
   return results
 }
@@ -349,7 +334,6 @@ export function compute_forecast(
   bills: Bill[] = [],
   insurances: Insurance[] = [],
   subscriptions: Subscription[] = [],
-  yearly_expenses: YearlyExpense[] = [],
 ): ForecastItem[] {
   const items: ForecastItem[] = []
 
@@ -577,20 +561,6 @@ export function compute_forecast(
         add_item(date, sub.id, sub.accountId ?? '', `-${sub.amount}`, `${sub.name} renewal`, 'fixed')
       }
       d = is_weekly ? addDays(d, step) : addMonths(d, step)
-    }
-  }
-
-  // Yearly expenses (outflow)
-  for (const ye of yearly_expenses) {
-    if (ye.deletedAt) continue
-    const [mm, dd] = ye.dueDate.split('-').map(Number)
-    const rs_year = new Date(range_start + 'T12:00:00').getUTCFullYear()
-    const re_year = new Date(range_end   + 'T12:00:00').getUTCFullYear()
-    for (let yr = rs_year; yr <= re_year; yr++) {
-      const date = clamp_to_month(yr, mm - 1, dd)
-      if (date >= range_start && date <= range_end) {
-        add_item(date, ye.id, ye.accountId ?? '', `-${ye.amount}`, ye.name, 'fixed')
-      }
     }
   }
 

@@ -52,7 +52,6 @@ const TABLE_MAP: Record<string, AnyTable> = {
   incomeSources:         db.incomeSources         as unknown as AnyTable,
   bills:                 db.bills                 as unknown as AnyTable,
   subscriptions:         db.subscriptions         as unknown as AnyTable,
-  yearlyExpenses:        db.yearlyExpenses        as unknown as AnyTable,
   budgets:               db.budgets               as unknown as AnyTable,
   goals:                 db.goals                 as unknown as AnyTable,
   events:                db.events                as unknown as AnyTable,

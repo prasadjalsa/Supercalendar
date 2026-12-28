@@ -1,6 +1,6 @@
 import { db, softDelete, live } from './db'
 import { enqueue_outbox } from './outbox'
-import type { Account, CreditCard, Loan, FD, RD, Transaction, CardEMI, IncomeSource, Investment, Bill, Insurance, Subscription, YearlyExpense } from './types'
+import type { Account, CreditCard, Loan, FD, RD, Transaction, CardEMI, IncomeSource, Investment, Bill, Insurance, Subscription } from './types'
 
 // ── Accounts ──────────────────────────────────────────────────────────────────
 
@@ -277,21 +277,4 @@ export async function delete_subscription(id: string): Promise<void> {
 
 export async function list_subscriptions(): Promise<Subscription[]> {
   return live(db.subscriptions).toArray()
-}
-
-// ── Yearly Expenses ───────────────────────────────────────────────────────────
-
-export async function save_yearly_expense(item: YearlyExpense): Promise<void> {
-  await db.yearlyExpenses.put(item)
-  await enqueue_outbox('yearlyExpenses', item.id, 'upsert', item)
-}
-
-export async function delete_yearly_expense(id: string): Promise<void> {
-  await softDelete(db.yearlyExpenses, id)
-  const record = await db.yearlyExpenses.get(id)
-  if (record) await enqueue_outbox('yearlyExpenses', id, 'delete', record)
-}
-
-export async function list_yearly_expenses(): Promise<YearlyExpense[]> {
-  return live(db.yearlyExpenses).toArray()
 }

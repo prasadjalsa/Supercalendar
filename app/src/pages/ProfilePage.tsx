@@ -21,7 +21,6 @@ import {
   list_bills, delete_bill, save_bill,
   list_insurances, delete_insurance, save_insurance,
   list_subscriptions, delete_subscription, save_subscription,
-  list_yearly_expenses, delete_yearly_expense,
   save_transaction,
 } from '../lib/money'
 import {
@@ -38,7 +37,6 @@ import { InvestmentForm } from '../components/InvestmentForm'
 import { BillForm } from '../components/BillForm'
 import { InsuranceForm } from '../components/InsuranceForm'
 import { SubscriptionForm } from '../components/SubscriptionForm'
-import { YearlyExpenseForm } from '../components/YearlyExpenseForm'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import { useSyncStats } from '../hooks/useSyncStats'
 import { SyncIndicator } from '../components/SyncIndicator'
@@ -48,7 +46,7 @@ import { useSettings } from '../hooks/useSettings'
 import type {
   InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD,
   IncomeSource, Investment, Bill, CalendarEvent, Transaction,
-  Insurance, Subscription, YearlyExpense,
+  Insurance, Subscription,
 } from '../lib/types'
 
 type FinOpenForm =
@@ -61,7 +59,6 @@ type FinOpenForm =
   | { kind: 'bill'; initial: Bill | null }
   | { kind: 'insurance'; initial: Insurance | null }
   | { kind: 'subscription'; initial: Subscription | null }
-  | { kind: 'yearly_expense'; initial: YearlyExpense | null }
   | null
 
 function loan_remaining(loan: Loan): { balance: string; months_left: number } {
@@ -132,7 +129,6 @@ export function ProfilePage() {
   const [fin_bills,          set_fin_bills]          = useState<Bill[]>([])
   const [fin_insurances,     set_fin_insurances]     = useState<Insurance[]>([])
   const [fin_subscriptions,  set_fin_subscriptions]  = useState<Subscription[]>([])
-  const [fin_yearly_expenses,set_fin_yearly_expenses]= useState<YearlyExpense[]>([])
   const [fin_loading,        set_fin_loading]        = useState(true)
   const [fin_error,          set_fin_error]          = useState<string | null>(null)
   const [fin_form,           set_fin_form]           = useState<FinOpenForm>(null)
@@ -162,7 +158,7 @@ export function ProfilePage() {
     set_fin_loading(true)
     set_fin_error(null)
     try {
-      const [acc, bal, ln, fd_list, rd_list, src_list, inv_list, bill_list, ins_list, sub_list, ye_list] = await Promise.all([
+      const [acc, bal, ln, fd_list, rd_list, src_list, inv_list, bill_list, ins_list, sub_list] = await Promise.all([
         list_accounts(),
         compute_all_balances(),
         list_loans(),
@@ -173,7 +169,6 @@ export function ProfilePage() {
         list_bills(),
         list_insurances(),
         list_subscriptions(),
-        list_yearly_expenses(),
       ])
       set_fin_accounts(acc)
       set_fin_balances(bal)
@@ -185,7 +180,6 @@ export function ProfilePage() {
       set_fin_bills(bill_list)
       set_fin_insurances(ins_list)
       set_fin_subscriptions(sub_list)
-      set_fin_yearly_expenses(ye_list)
     } catch (e) {
       set_fin_error(e instanceof Error ? e.message : 'Failed to load financial data.')
     } finally {
@@ -653,21 +647,6 @@ export function ProfilePage() {
           onClose={() => set_fin_form(null)}
           onDelete={target ? async () => {
             await delete_subscription(target.id)
-            set_fin_form(null)
-            load_finance()
-          } : undefined}
-        />
-      )
-    }
-    if (fin_form.kind === 'yearly_expense') {
-      const target = fin_form.initial
-      return (
-        <YearlyExpenseForm
-          initial={target}
-          onSave={() => { set_fin_form(null); load_finance() }}
-          onClose={() => set_fin_form(null)}
-          onDelete={target ? async () => {
-            await delete_yearly_expense(target.id)
             set_fin_form(null)
             load_finance()
           } : undefined}
@@ -1254,42 +1233,6 @@ export function ProfilePage() {
                   </div>
                 </div>
               ))}
-            </FinSubSection>
-
-            {/* Yearly Expenses */}
-            <FinSubSection
-              title="Yearly Expenses"
-              onAdd={() => set_fin_form({ kind: 'yearly_expense', initial: null })}
-              add_label="Add yearly expense"
-            >
-              {fin_yearly_expenses.length === 0 ? (
-                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No yearly expenses added.</p>
-              ) : fin_yearly_expenses.map(ye => {
-                const [mm, dd] = ye.dueDate.split('-')
-                const month_name = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(mm) - 1]
-                return (
-                  <div key={ye.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
-                    <div>
-                      <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{ye.name}</p>
-                      <p className="text-xs text-gray-400 dark:text-gray-500">Every year on {month_name} {parseInt(dd)}</p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{fmt_currency(parseFloat(ye.amount), settings.currencySymbol)}</p>
-                        {ye.setAsideMonthly && (
-                          <p className="text-xs text-gray-400 dark:text-gray-500">{fmt_currency(parseFloat(ye.setAsideMonthly), settings.currencySymbol)}/mo</p>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => set_fin_form({ kind: 'yearly_expense', initial: ye })}
-                        className="text-xs text-indigo-600"
-                      >
-                        Edit
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
             </FinSubSection>
           </>
         )}

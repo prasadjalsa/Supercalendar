@@ -3,7 +3,7 @@ import type {
   CalendarEvent, DayNote, Task, TaskLog, Category, Holiday,
   Account, Loan, FD, RD, Investment, Insurance, CardEMI,
   Transaction, RecurringTransaction, IncomeSource, Bill, Subscription,
-  YearlyExpense, Budget, Goal, SplitEntry, ImportRule, OutboxItem,
+  Budget, Goal, SplitEntry, ImportRule, OutboxItem,
 } from './types'
 
 interface SettingsRow {
@@ -35,7 +35,6 @@ export class AppDB extends Dexie {
   incomeSources!: Table<IncomeSource>
   bills!: Table<Bill>
   subscriptions!: Table<Subscription>
-  yearlyExpenses!: Table<YearlyExpense>
   budgets!: Table<Budget>
   goals!: Table<Goal>
   splitEntries!: Table<SplitEntry>
@@ -65,7 +64,6 @@ export class AppDB extends Dexie {
       incomeSources:         'id, deletedAt, updatedAt',
       bills:                 'id, deletedAt, updatedAt',
       subscriptions:         'id, deletedAt, updatedAt',
-      yearlyExpenses:        'id, deletedAt, updatedAt',
       budgets:               'id, category, deletedAt, updatedAt',
       goals:                 'id, deletedAt, updatedAt',
       splitEntries:          'id, deletedAt, updatedAt',

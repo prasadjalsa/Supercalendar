@@ -21,7 +21,7 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   list_accounts, list_loans, list_fds, list_rds, list_card_emis, list_bills,
   list_investments, list_income_sources,
-  list_insurances, list_subscriptions, list_yearly_expenses,
+  list_insurances, list_subscriptions,
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
@@ -92,7 +92,6 @@ const FIN_KIND_COLORS: Partial<Record<string, KindColors>> = {
   // Savings debits — orange/amber
   rd_debit:            { hex: '#f97316', bg: 'bg-orange-50 dark:bg-orange-900/30', border: 'border-orange-100 dark:border-orange-800', text: 'text-orange-700 dark:text-orange-400', border_l: 'border-l-orange-400', dot: 'bg-orange-400' },
   card_statement:      { hex: '#f59e0b', bg: 'bg-amber-50 dark:bg-amber-900/30',  border: 'border-amber-100 dark:border-amber-800',  text: 'text-amber-700 dark:text-amber-400',  border_l: 'border-l-amber-400',  dot: 'bg-amber-400' },
-  yearly_expense:      { hex: '#f97316', bg: 'bg-orange-50 dark:bg-orange-900/30', border: 'border-orange-100 dark:border-orange-800', text: 'text-orange-700 dark:text-orange-400', border_l: 'border-l-orange-400', dot: 'bg-orange-400' },
   // Investments — indigo/purple
   sip:                 { hex: '#6366f1', bg: 'bg-indigo-50 dark:bg-indigo-900/30', border: 'border-indigo-100 dark:border-indigo-800', text: 'text-indigo-700 dark:text-indigo-400', border_l: 'border-l-indigo-400', dot: 'bg-indigo-400' },
   subscription_renewal:{ hex: '#a855f7', bg: 'bg-purple-50 dark:bg-purple-900/30', border: 'border-purple-100 dark:border-purple-800', text: 'text-purple-700 dark:text-purple-400', border_l: 'border-l-purple-400', dot: 'bg-purple-400' },
@@ -171,12 +170,12 @@ export function CalendarPage() {
     set_month_events(events)
 
     try {
-      const [acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses] = await Promise.all([
+      const [acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions] = await Promise.all([
         list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
         list_investments(), list_income_sources(),
-        list_insurances(), list_subscriptions(), list_yearly_expenses(),
+        list_insurances(), list_subscriptions(),
       ])
-      const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses)
+      const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions)
       const fmap: Record<string, FinancialDate[]> = {}
       for (const fd of fin) {
         fmap[fd.date] = [...(fmap[fd.date] ?? []), fd]
@@ -227,12 +226,12 @@ export function CalendarPage() {
         const today = new Date()
         const range_end = addDays(today, 14).toISOString().slice(0, 10)
         const range_start_str = today_str
-        const [acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses] = await Promise.all([
+        const [acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions] = await Promise.all([
           list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
           list_investments(), list_income_sources(),
-          list_insurances(), list_subscriptions(), list_yearly_expenses(),
+          list_insurances(), list_subscriptions(),
         ])
-        const fin = compute_financial_dates(range_start_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses)
+        const fin = compute_financial_dates(range_start_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions)
         const event_reminders = build_upcoming_reminders(await live(db.events).toArray(), today, 14)
         const fin_reminders   = build_financial_reminders(fin, today, 14, settings.currencySymbol)
         void schedule_reminder_jobs(uid, data_key, [...event_reminders, ...fin_reminders])
@@ -250,11 +249,11 @@ export function CalendarPage() {
     set_list_error(null)
     try {
       const range_end = addMonths(new Date(), 12).toISOString().slice(0, 10)
-      const [acc, loans, fds, rds, emis, bills, all_events, all_tasks, investments, income_sources, insurances, subscriptions, yearly_expenses] = await Promise.all([
+      const [acc, loans, fds, rds, emis, bills, all_events, all_tasks, investments, income_sources, insurances, subscriptions] = await Promise.all([
         list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
         live(db.events).toArray(), list_tasks(),
         list_investments(), list_income_sources(),
-        list_insurances(), list_subscriptions(), list_yearly_expenses(),
+        list_insurances(), list_subscriptions(),
       ])
 
       // Build account name lookup
@@ -263,7 +262,7 @@ export function CalendarPage() {
       set_acc_name_map(name_map)
 
       // Financial dates: deduplicate recurring to next occurrence only
-      const fin_all = compute_financial_dates(today_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions, yearly_expenses)
+      const fin_all = compute_financial_dates(today_str, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions)
       const seen_recurring = new Set<string>()
       const fin_items: ListItem[] = []
       for (const f of fin_all) {

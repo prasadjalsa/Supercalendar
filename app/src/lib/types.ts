@@ -299,14 +299,6 @@ export interface Subscription extends BaseRecord {
   accountId: string | null
 }
 
-export interface YearlyExpense extends BaseRecord {
-  name: string
-  amount: string
-  dueDate: string         // MM-DD for yearly recurrence
-  setAsideMonthly: string
-  accountId: string | null
-}
-
 export interface Budget extends BaseRecord {
   category: string
   monthlyLimit: string
@@ -400,7 +392,7 @@ export interface OutboxItem {
 export type FinancialDateKind =
   | 'rd_debit' | 'loan_emi' | 'card_emi' | 'card_statement' | 'card_due'
   | 'fd_maturity' | 'rd_maturity' | 'bill_due' | 'subscription_renewal'
-  | 'insurance_premium' | 'sip' | 'yearly_expense' | 'income'
+  | 'insurance_premium' | 'sip' | 'income'
 
 export type FinancialDateStatus = 'expected' | 'confirmed' | 'paid' | 'missed'
 
@@ -443,7 +435,6 @@ export interface BackupData {
   incomeSources: IncomeSource[]
   bills: Bill[]
   subscriptions: Subscription[]
-  yearlyExpenses: YearlyExpense[]
   budgets: Budget[]
   goals: Goal[]
   splitEntries: SplitEntry[]

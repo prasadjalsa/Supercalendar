@@ -12,7 +12,7 @@ const TABLES = [
   'events', 'dayNotes', 'tasks', 'taskLogs', 'categories',
   'accounts', 'loans', 'fds', 'rds', 'investments', 'insurances', 'cardEmis',
   'transactions', 'recurringTransactions', 'incomeSources', 'bills',
-  'subscriptions', 'yearlyExpenses', 'budgets', 'goals', 'splitEntries',
+  'subscriptions', 'budgets', 'goals', 'splitEntries',
 ] as const
 
 type TableName = typeof TABLES[number]

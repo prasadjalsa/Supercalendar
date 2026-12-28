@@ -13,7 +13,7 @@ import {
   list_loans, list_fds, list_rds, list_card_emis,
   list_income_sources, save_income_source,
   list_investments, list_bills,
-  list_insurances, list_subscriptions, list_yearly_expenses,
+  list_insurances, list_subscriptions,
 } from '../lib/money'
 import {
   fd_maturity_date, fd_net_maturity,
@@ -25,7 +25,7 @@ import { compute_forecast, monthly_summary } from '../lib/forecast'
 import type { MonthSummary } from '../lib/forecast'
 import type {
   ForecastItem, IncomeSource, Investment, Loan, FD, RD,
-  Account, CreditCard, Bill, TaskLog, Task, Insurance, Subscription, YearlyExpense,
+  Account, CreditCard, Bill, TaskLog, Task, Insurance, Subscription,
 } from '../lib/types'
 import { fmt_currency, fmt_currency_compact } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
@@ -63,7 +63,6 @@ export function ReportsPage() {
   const [rpt_bills,            set_rpt_bills]            = useState<Bill[]>([])
   const [rpt_insurances,       set_rpt_insurances]       = useState<Insurance[]>([])
   const [rpt_subscriptions,    set_rpt_subscriptions]    = useState<Subscription[]>([])
-  const [rpt_yearly_expenses,  set_rpt_yearly_expenses]  = useState<YearlyExpense[]>([])
   const [rpt_tasks,            set_rpt_tasks]            = useState<Task[]>([])
   const [rpt_task_logs,        set_rpt_task_logs]        = useState<TaskLog[]>([])
   const [rpt_loading,          set_rpt_loading]          = useState(false)
@@ -92,7 +91,7 @@ export function ReportsPage() {
   async function load_forecast() {
     set_loading(true)
     try {
-      const [acc, balances, loans, fds, rds, emis, sources, inv, bills_data, insurances, subscriptions, yearly_expenses] = await Promise.all([
+      const [acc, balances, loans, fds, rds, emis, sources, inv, bills_data, insurances, subscriptions] = await Promise.all([
         list_accounts(),
         compute_all_balances(),
         list_loans(),
@@ -104,7 +103,6 @@ export function ReportsPage() {
         list_bills(),
         list_insurances(),
         list_subscriptions(),
-        list_yearly_expenses(),
       ])
 
       const acc_map     = new Map(acc.map(a => [a.id, a]))
@@ -122,11 +120,10 @@ export function ReportsPage() {
       set_rpt_bills(bills_data)
       set_rpt_insurances(insurances)
       set_rpt_subscriptions(subscriptions)
-      set_rpt_yearly_expenses(yearly_expenses)
 
       const forecast_items = compute_forecast(
         12, acc, loans, fds, rds, emis, sources, today_str, inv, bills_data,
-        insurances, subscriptions, yearly_expenses,
+        insurances, subscriptions,
       )
 
       const wi_forecast: ForecastItem[] = what_if_items.map(wi => ({
@@ -261,8 +258,12 @@ export function ReportsPage() {
       )
       return has_pending ? s + parseFloat(r.monthlyInstallment) : s
     }, 0)
+    const BILL_CYCLE_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12 }
     const bills_amt = rpt_bills.filter(b => !b.deletedAt)
-      .reduce((s, b) => s + parseFloat(b.amount), 0)
+      .reduce((s, b) => {
+        const months = BILL_CYCLE_MONTHS[b.cycle ?? 'monthly'] ?? 1
+        return s + parseFloat(b.amount) / months
+      }, 0)
 
     // Monthly-equivalent: normalize insurance premiums by frequency
     const INS_FREQ: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, annual: 12 }
@@ -279,13 +280,9 @@ export function ReportsPage() {
         return s + amt // monthly
       }, 0)
 
-    // Monthly-equivalent: yearly expenses are inherently annual
-    const ye_amt = rpt_yearly_expenses.filter(y => !y.deletedAt)
-      .reduce((s, y) => s + parseFloat(y.amount) / 12, 0)
-
-    const committed = loans_amt + sip_amt + rd_amt + bills_amt + ins_amt + sub_amt + ye_amt
+    const committed = loans_amt + sip_amt + rd_amt + bills_amt + ins_amt + sub_amt
     const free      = Math.max(0, total_monthly_income - committed)
-    return { loans_amt, sip_amt, rd_amt, bills_amt, ins_amt, sub_amt, ye_amt, committed, free }
+    return { loans_amt, sip_amt, rd_amt, bills_amt, ins_amt, sub_amt, committed, free }
   })()
 
   // 4. Investment portfolio by type
@@ -901,12 +898,6 @@ export function ReportsPage() {
                         <div className="flex items-center justify-between px-4 py-2.5">
                           <p className="text-sm text-gray-600 dark:text-gray-300">Subscriptions <span className="text-xs font-normal text-gray-400">(monthly avg)</span></p>
                           <p className="text-sm font-semibold text-purple-600">{fmt_currency(commitments.sub_amt, settings.currencySymbol)}</p>
-                        </div>
-                      )}
-                      {commitments.ye_amt > 0 && (
-                        <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600 dark:text-gray-300">Yearly expenses <span className="text-xs font-normal text-gray-400">(monthly avg)</span></p>
-                          <p className="text-sm font-semibold text-orange-400">{fmt_currency(commitments.ye_amt, settings.currencySymbol)}</p>
                         </div>
                       )}
                       <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-gray-800">

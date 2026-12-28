@@ -55,7 +55,6 @@ export async function clearDemoData(): Promise<void> {
     db.events.filter(is_demo).delete(),
     db.categories.filter(is_demo).delete(),
     db.goals.filter(is_demo).delete(),
-    db.yearlyExpenses.filter(is_demo).delete(),
   ])
 }
 
