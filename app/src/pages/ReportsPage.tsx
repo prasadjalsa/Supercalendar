@@ -71,9 +71,9 @@ export function ReportsPage() {
       ])
 
       const acc_map     = new Map(acc.map(a => [a.id, a]))
-      // CC balances are outstanding debt (positive = you owe), so subtract them
+      // Starting balance is liquid cash only — CC bills appear as explicit forecast outflows
       const agg_balance = Object.entries(balances).reduce((s, [id, b]) =>
-        acc_map.get(id)?.type === 'credit_card' ? s - b : s + b, 0,
+        acc_map.get(id)?.type === 'credit_card' ? s : s + b, 0,
       )
       set_total_balance(agg_balance)
 
