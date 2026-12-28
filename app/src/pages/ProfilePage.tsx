@@ -25,6 +25,7 @@ import { FDForm } from '../components/FDForm'
 import { RDForm } from '../components/RDForm'
 import { SetupWizard } from '../components/SetupWizard'
 import { IncomeSourceForm } from '../components/IncomeSourceForm'
+import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource } from '../lib/types'
 
 type FinOpenForm =
@@ -53,6 +54,7 @@ function loan_remaining(loan: Loan): { balance: string; months_left: number } {
 
 export function ProfilePage() {
   const { data_key, display_name, uid, set_display_name } = useAuth()
+  const refresh_key = useSyncRefresh()
 
   const shown_name = display_name || get_local_name()
 
@@ -110,7 +112,7 @@ export function ProfilePage() {
   useEffect(() => {
     load_finance()
     hasDemoData().then(set_has_demo)
-  }, [])
+  }, [refresh_key])
 
   async function load_finance() {
     set_fin_loading(true)

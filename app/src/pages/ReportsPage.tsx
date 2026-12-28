@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { format, addMonths } from 'date-fns'
+import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   ReferenceLine, Line, ComposedChart,
@@ -49,10 +50,11 @@ export function ReportsPage() {
   })
 
   const today_str = format(new Date(), 'yyyy-MM-dd')
+  const refresh_key = useSyncRefresh()
 
   useEffect(() => {
     load_forecast()
-  }, [what_if_items])
+  }, [what_if_items, refresh_key])
 
   async function load_forecast() {
     set_loading(true)

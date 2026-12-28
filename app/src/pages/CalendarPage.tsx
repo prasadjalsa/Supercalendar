@@ -17,6 +17,7 @@ import {
   list_accounts, list_loans, list_fds, list_rds, list_card_emis,
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
+import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import type { CalendarEvent, FinancialDate } from '../lib/types'
 
 const FIN_DATE_LABELS: Record<string, string> = {
@@ -31,6 +32,7 @@ const FIN_DATE_LABELS: Record<string, string> = {
 
 export function CalendarPage() {
   const { uid, data_key } = useAuth()
+  const refresh_key = useSyncRefresh()
 
   const [current,       set_current]       = useState(new Date())
   const [month_events,  set_month_events]  = useState<CalendarEvent[]>([])
@@ -66,7 +68,7 @@ export function CalendarPage() {
     } catch {
       // Financial dates are non-critical; silently ignore errors
     }
-  }, [year, month])
+  }, [year, month, refresh_key])
 
   useEffect(() => { void load_month() }, [load_month])
 

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { format, addDays, addMonths } from 'date-fns'
+import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import {
   list_accounts, delete_account, compute_all_balances,
   list_recent_transactions, delete_transaction,
@@ -40,6 +41,7 @@ export function MoneyPage() {
   const today_str = format(new Date(), 'yyyy-MM-dd')
 
   const [active_tab,       set_active_tab]       = useState<'accounts' | 'transactions'>('accounts')
+  const refresh_key = useSyncRefresh()
   const [accounts,         set_accounts]         = useState<(Account | CreditCard)[]>([])
   const [balances,         set_balances]         = useState<Record<string, number>>({})
   const [transactions,     set_transactions]     = useState<Transaction[]>([])
@@ -57,7 +59,7 @@ export function MoneyPage() {
 
   useEffect(() => {
     load_data()
-  }, [])
+  }, [refresh_key])
 
   async function load_data() {
     set_loading(true)

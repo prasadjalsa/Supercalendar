@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { db, restore, hardDelete } from '../lib/db'
+import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import type { BaseRecord } from '../lib/types'
 
 interface DeletedRow extends BaseRecord {
@@ -20,6 +21,7 @@ export function RecycleBinPage() {
   const navigate = useNavigate()
   const [rows,         setRows]         = useState<DeletedRow[]>([])
   const [confirm_clear, set_confirm_clear] = useState(false)
+  const refresh_key = useSyncRefresh()
 
   async function load() {
     const all: DeletedRow[] = []
@@ -32,7 +34,7 @@ export function RecycleBinPage() {
     setRows(all)
   }
 
-  useEffect(() => { void load() }, [])
+  useEffect(() => { void load() }, [refresh_key])
 
   async function handleRestore(row: DeletedRow) {
     const tbl = db[row._table as TableName] as import('dexie').Table<BaseRecord>

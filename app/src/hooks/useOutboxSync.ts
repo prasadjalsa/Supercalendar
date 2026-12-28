@@ -4,6 +4,10 @@ import { flush_outbox, pull_new_batches, listen_for_head_changes } from '../lib/
 
 const SYNC_INTERVAL_MS = 10_000
 
+// Custom event dispatched on window whenever a pull applies remote changes.
+// Pages listen via useSyncRefresh() to reload their data automatically.
+export const SC_SYNC_EVENT = 'sc:synced'
+
 export interface SyncStatus {
   is_syncing: boolean
   has_error: boolean
@@ -31,7 +35,10 @@ export function useOutboxSync(): SyncStatus {
       set_has_error(false)
       try {
         await flush_outbox(current_uid, current_key)
-        await pull_new_batches(current_uid, current_key)
+        const applied = await pull_new_batches(current_uid, current_key)
+        if (applied > 0) {
+          window.dispatchEvent(new CustomEvent(SC_SYNC_EVENT))
+        }
       } catch {
         set_has_error(true)
       } finally {
