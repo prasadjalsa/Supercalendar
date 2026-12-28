@@ -1,4 +1,5 @@
 import { db, newRecord, softDelete, live } from './db'
+import { enqueue_outbox } from './sync'
 import type { CalendarEvent, DayNote, EventType } from './types'
 
 // ── Colors ────────────────────────────────────────────────────────────────────
@@ -147,6 +148,8 @@ export async function save_day_note_text(date_str: string, text: string): Promis
   const now = new Date().toISOString()
   if (existing) {
     await db.dayNotes.update(existing.id, { text, updatedAt: now })
+    const updated = await db.dayNotes.get(existing.id)
+    if (updated) await enqueue_outbox('dayNotes', existing.id, 'upsert', updated)
   } else {
     const note = newRecord<DayNote>({
       date: date_str,
@@ -157,15 +160,20 @@ export async function save_day_note_text(date_str: string, text: string): Promis
       attachments: [],
     })
     await db.dayNotes.put(note)
+    await enqueue_outbox('dayNotes', note.id, 'upsert', note)
   }
 }
 
 // ── Event CRUD ────────────────────────────────────────────────────────────────
 
 export async function save_event_local(event: CalendarEvent): Promise<void> {
-  await db.events.put({ ...event, updatedAt: new Date().toISOString() })
+  const record = { ...event, updatedAt: new Date().toISOString() }
+  await db.events.put(record)
+  await enqueue_outbox('events', event.id, 'upsert', record)
 }
 
 export async function delete_event_local(id: string): Promise<void> {
   await softDelete(db.events, id)
+  const record = await db.events.get(id)
+  if (record) await enqueue_outbox('events', id, 'delete', record)
 }

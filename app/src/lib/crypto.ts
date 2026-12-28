@@ -156,6 +156,21 @@ export async function decrypt_json(c: string, iv: string, key: CryptoKey): Promi
   return JSON.parse(new TextDecoder().decode(plaintext))
 }
 
+export async function encrypt_bytes(bytes: Uint8Array<ArrayBuffer>, key: CryptoKey): Promise<{ c: string; iv: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes)
+  return { c: bytes_to_b64(new Uint8Array(ciphertext)), iv: bytes_to_b64(iv) }
+}
+
+export async function decrypt_bytes(c: string, iv: string, key: CryptoKey): Promise<Uint8Array<ArrayBuffer>> {
+  const plaintext = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: b64_to_bytes(iv) },
+    key,
+    b64_to_bytes(c)
+  )
+  return new Uint8Array(plaintext)
+}
+
 // ── Username-based deterministic salt ────────────────────────────────────────
 
 // Derives a deterministic 16-byte Argon2id salt from a username so the same

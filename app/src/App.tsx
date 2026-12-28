@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { BottomNav } from './components/BottomNav'
+import { SyncBar } from './components/SyncBar'
 import { CalendarPage } from './pages/CalendarPage'
 import { TasksPage } from './pages/TasksPage'
 import { MoneyPage } from './pages/MoneyPage'
@@ -32,7 +33,7 @@ export default function App() {
 
 function ProtectedApp() {
   const { uid, data_key, loading } = useAuth()
-  useOutboxSync()
+  const sync_status = useOutboxSync()
   useNotifications()
 
   if (loading) {
@@ -49,6 +50,7 @@ function ProtectedApp() {
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
+      <SyncBar status={sync_status} />
       <main className="flex-1 overflow-y-auto pb-20">
         <Routes>
           <Route path="/"                    element={<CalendarPage />} />

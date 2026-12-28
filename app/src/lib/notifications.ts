@@ -86,6 +86,17 @@ export async function register_fcm_device(uid: string): Promise<void> {
   )
 }
 
+// Creates (or refreshes) a minimal device record in Firestore without FCM.
+// Called on login so the device appears in the devices list immediately.
+export async function register_device_minimal(uid: string): Promise<void> {
+  const device_id = get_or_create_device_id()
+  await setDoc(
+    doc(remote_db, 'users', uid, 'devices', device_id),
+    { name: detect_device_name(), lastActive: new Date().toISOString(), revoked: false },
+    { merge: true }
+  )
+}
+
 // Updates lastActive for this device without changing the FCM token.
 export async function touch_device(uid: string): Promise<void> {
   const device_id = get_or_create_device_id()

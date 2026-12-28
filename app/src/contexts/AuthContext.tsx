@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, type ReactNode } from '
 import { onAuthStateChanged } from 'firebase/auth'
 import { remote_auth } from '../lib/firebase'
 import { load_session_key } from '../lib/auth'
+import { register_device_minimal } from '../lib/notifications'
 
 interface AuthContextValue {
   uid: string | null
@@ -37,6 +38,8 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
           set_data_key(stored_key)
           set_display_name(localStorage.getItem('sc_display_name'))
         }
+        // Register this device so it appears in the devices list (best-effort)
+        register_device_minimal(user.uid).catch(() => {})
         // If no stored key, data_key stays null → ProtectedApp redirects to SignIn
       } else {
         set_uid(null)

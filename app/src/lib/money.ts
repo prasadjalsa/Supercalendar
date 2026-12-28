@@ -1,14 +1,18 @@
 import { db, softDelete, live } from './db'
+import { enqueue_outbox } from './sync'
 import type { Account, CreditCard, Loan, FD, RD, Transaction, CardEMI, IncomeSource } from './types'
 
 // ── Accounts ──────────────────────────────────────────────────────────────────
 
 export async function save_account(account: Account | CreditCard): Promise<void> {
   await db.accounts.put(account as Account)
+  await enqueue_outbox('accounts', account.id, 'upsert', account)
 }
 
 export async function delete_account(id: string): Promise<void> {
   await softDelete(db.accounts, id)
+  const record = await db.accounts.get(id)
+  if (record) await enqueue_outbox('accounts', id, 'delete', record)
 }
 
 export async function list_accounts(): Promise<(Account | CreditCard)[]> {
@@ -19,10 +23,13 @@ export async function list_accounts(): Promise<(Account | CreditCard)[]> {
 
 export async function save_loan(loan: Loan): Promise<void> {
   await db.loans.put(loan)
+  await enqueue_outbox('loans', loan.id, 'upsert', loan)
 }
 
 export async function delete_loan(id: string): Promise<void> {
   await softDelete(db.loans, id)
+  const record = await db.loans.get(id)
+  if (record) await enqueue_outbox('loans', id, 'delete', record)
 }
 
 export async function list_loans(): Promise<Loan[]> {
@@ -33,10 +40,13 @@ export async function list_loans(): Promise<Loan[]> {
 
 export async function save_fd(fd: FD): Promise<void> {
   await db.fds.put(fd)
+  await enqueue_outbox('fds', fd.id, 'upsert', fd)
 }
 
 export async function delete_fd(id: string): Promise<void> {
   await softDelete(db.fds, id)
+  const record = await db.fds.get(id)
+  if (record) await enqueue_outbox('fds', id, 'delete', record)
 }
 
 export async function list_fds(): Promise<FD[]> {
@@ -47,10 +57,13 @@ export async function list_fds(): Promise<FD[]> {
 
 export async function save_rd(rd: RD): Promise<void> {
   await db.rds.put(rd)
+  await enqueue_outbox('rds', rd.id, 'upsert', rd)
 }
 
 export async function delete_rd(id: string): Promise<void> {
   await softDelete(db.rds, id)
+  const record = await db.rds.get(id)
+  if (record) await enqueue_outbox('rds', id, 'delete', record)
 }
 
 export async function list_rds(): Promise<RD[]> {
@@ -61,10 +74,13 @@ export async function list_rds(): Promise<RD[]> {
 
 export async function save_transaction(tx: Transaction): Promise<void> {
   await db.transactions.put(tx)
+  await enqueue_outbox('transactions', tx.id, 'upsert', tx)
 }
 
 export async function delete_transaction(id: string): Promise<void> {
   await softDelete(db.transactions, id)
+  const record = await db.transactions.get(id)
+  if (record) await enqueue_outbox('transactions', id, 'delete', record)
 }
 
 export async function list_recent_transactions(limit = 50): Promise<Transaction[]> {
@@ -151,10 +167,13 @@ export async function compute_all_balances(): Promise<Record<string, number>> {
 
 export async function save_card_emi(emi: CardEMI): Promise<void> {
   await db.cardEmis.put(emi)
+  await enqueue_outbox('cardEmis', emi.id, 'upsert', emi)
 }
 
 export async function delete_card_emi(id: string): Promise<void> {
   await softDelete(db.cardEmis, id)
+  const record = await db.cardEmis.get(id)
+  if (record) await enqueue_outbox('cardEmis', id, 'delete', record)
 }
 
 export async function list_card_emis(): Promise<CardEMI[]> {
@@ -171,10 +190,13 @@ export async function list_card_emis_for_card(card_id: string): Promise<CardEMI[
 
 export async function save_income_source(src: IncomeSource): Promise<void> {
   await db.incomeSources.put(src)
+  await enqueue_outbox('incomeSources', src.id, 'upsert', src)
 }
 
 export async function delete_income_source(id: string): Promise<void> {
   await softDelete(db.incomeSources, id)
+  const record = await db.incomeSources.get(id)
+  if (record) await enqueue_outbox('incomeSources', id, 'delete', record)
 }
 
 export async function list_income_sources(): Promise<IncomeSource[]> {
