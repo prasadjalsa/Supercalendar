@@ -1,12 +1,11 @@
 import { NavLink } from 'react-router-dom'
 
 const tabs = [
-  { to: '/',             label: 'Calendar',  icon: CalIcon      },
-  { to: '/tasks',        label: 'Tasks',     icon: TaskIcon     },
-  { to: '/money',        label: 'Money',     icon: MoneyIcon    },
-  { to: '/transactions', label: 'Txns',      icon: TxnIcon      },
-  { to: '/reports',      label: 'Reports',   icon: ChartIcon    },
-  { to: '/profile',      label: 'Profile',   icon: PersonIcon   },
+  { to: '/',        label: 'Calendar', icon: CalIcon    },
+  { to: '/tasks',   label: 'Tasks',    icon: TaskIcon   },
+  { to: '/money',   label: 'Money',    icon: MoneyIcon  },
+  { to: '/reports', label: 'Reports',  icon: ChartIcon  },
+  { to: '/profile', label: 'Profile',  icon: PersonIcon },
 ]
 
 export function BottomNav() {
@@ -55,16 +54,6 @@ function MoneyIcon() {
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="9" strokeWidth="1.8"/>
       <path d="M12 7v1m0 8v1m-3-5h6m-6 0a2 2 0 100-4h1a2 2 0 110 4" strokeWidth="1.8" strokeLinecap="round"/>
-    </svg>
-  )
-}
-
-function TxnIcon() {
-  return (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2" strokeWidth="1.8" strokeLinecap="round"/>
-      <rect x="9" y="3" width="6" height="4" rx="1" strokeWidth="1.8"/>
-      <path d="M9 12h6M9 16h4" strokeWidth="1.8" strokeLinecap="round"/>
     </svg>
   )
 }

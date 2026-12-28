@@ -903,6 +903,7 @@ export function ProfilePage() {
               title="Loans"
               onAdd={() => set_fin_form({ kind: 'loan', initial: null })}
               add_label="Add loan"
+              tinted
             >
               {fin_loans.length === 0 ? (
                 <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No loans added.</p>
@@ -979,6 +980,7 @@ export function ProfilePage() {
               title="Recurring Deposits"
               onAdd={() => set_fin_form({ kind: 'rd', initial: null })}
               add_label="Add RD"
+              tinted
             >
               {fin_rds.length === 0 ? (
                 <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No RDs added.</p>
@@ -1056,6 +1058,7 @@ export function ProfilePage() {
               title="Investments"
               onAdd={() => set_fin_form({ kind: 'investment', initial: null })}
               add_label="Add investment"
+              tinted
             >
               {fin_investments.length === 0 ? (
                 <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No investments added.</p>
@@ -1160,6 +1163,7 @@ export function ProfilePage() {
               title="Insurance"
               onAdd={() => set_fin_form({ kind: 'insurance', initial: null })}
               add_label="Add insurance"
+              tinted
             >
               {fin_insurances.length === 0 ? (
                 <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No insurance added.</p>
@@ -1466,15 +1470,17 @@ function FinSubSection({
   title,
   onAdd,
   add_label,
+  tinted = false,
   children,
 }: {
   title: string
   onAdd: () => void
   add_label: string
+  tinted?: boolean
   children: React.ReactNode
 }) {
   return (
-    <div className="mt-3">
+    <div className={`mt-2 rounded-xl px-3 py-2.5 ${tinted ? 'bg-gray-50 dark:bg-gray-800/60' : 'bg-white dark:bg-gray-900'}`}>
       <div className="flex items-center justify-between mb-1.5">
         <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{title}</p>
         <button onClick={onAdd} className="text-xs font-medium text-indigo-600">

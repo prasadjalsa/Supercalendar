@@ -8,15 +8,19 @@ import {
 } from '../lib/money'
 import { statement_close_date, card_due_date } from '../lib/finance'
 import { AccountForm } from '../components/AccountForm'
+import { TransactionsPage } from './TransactionsPage'
 import type { Account, CreditCard, CardEMI } from '../lib/types'
 import { fmt_currency } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
+
+type MoneyTab = 'accounts' | 'transactions'
 
 export function MoneyPage() {
   const settings = useSettings()
   const today_str = format(new Date(), 'yyyy-MM-dd')
   const refresh_key = useSyncRefresh()
 
+  const [active_tab,       set_active_tab]       = useState<MoneyTab>('accounts')
   const [accounts,         set_accounts]         = useState<(Account | CreditCard)[]>([])
   const [balances,         set_balances]         = useState<Record<string, number>>({})
   const [card_emis,        set_card_emis]        = useState<CardEMI[]>([])
@@ -127,19 +131,49 @@ export function MoneyPage() {
 
   return (
     <div className="flex flex-col h-full">
+      {/* Header */}
       <div className="px-4 pt-4 pb-2 flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Money</h1>
         <div className="flex items-center gap-3">
           <SyncIndicator />
-          <button
-            onClick={() => { set_editing_account(null); set_show_account_form(true) }}
-            className="text-sm font-semibold text-indigo-600"
-          >
-            + Add account
-          </button>
+          {active_tab === 'accounts' && (
+            <button
+              onClick={() => { set_editing_account(null); set_show_account_form(true) }}
+              className="text-sm font-semibold text-indigo-600"
+            >
+              + Add account
+            </button>
+          )}
         </div>
       </div>
 
+      {/* Tab switcher */}
+      <div className="flex px-4 pb-2 gap-1">
+        {(['accounts', 'transactions'] as MoneyTab[]).map(tab => (
+          <button
+            key={tab}
+            onClick={() => set_active_tab(tab)}
+            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
+              active_tab === tab
+                ? 'bg-indigo-600 text-white'
+                : 'text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800'
+            }`}
+          >
+            {tab === 'accounts' ? 'Accounts' : 'Transactions'}
+          </button>
+        ))}
+      </div>
+
+      {/* Transactions tab — full embedded view */}
+      {active_tab === 'transactions' && (
+        <div className="flex-1 overflow-y-auto">
+          <TransactionsPage embedded />
+        </div>
+      )}
+
+      {/* Accounts tab */}
+      {active_tab === 'accounts' && (
+      <>
       {loading ? (
         <div className="flex-1 flex items-center justify-center">
           <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
@@ -151,8 +185,12 @@ export function MoneyPage() {
               <p className="text-gray-400 dark:text-gray-500 text-sm">No accounts added yet.</p>
               <p className="text-gray-400 dark:text-gray-500 text-xs">Add your bank accounts and credit cards to get started.</p>
             </div>
-          ) : (
-            accounts.map(account => {
+          ) : (() => {
+            const bank_accs = accounts.filter(a => a.type === 'bank')
+            const cc_accs   = accounts.filter(a => a.type === 'credit_card')
+            const cash_accs = accounts.filter(a => a.type === 'cash')
+
+            const render_account = (account: Account | CreditCard) => {
               const bal = balances[account.id] ?? 0
               const is_cc = account.type === 'credit_card'
               const cc = account as CreditCard
@@ -392,9 +430,30 @@ export function MoneyPage() {
                   </div>
                 </button>
               )
-            })
-          )}
+            }
+
+            const groups: Array<{ label: string; items: (Account | CreditCard)[] }> = [
+              { label: 'Bank',         items: bank_accs },
+              { label: 'Credit cards', items: cc_accs   },
+              { label: 'Cash',         items: cash_accs },
+            ].filter(g => g.items.length > 0)
+
+            return (
+              <div className="space-y-5">
+                {groups.map(({ label, items }) => (
+                  <div key={label}>
+                    <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-2 px-1">
+                      {label}
+                    </p>
+                    <div className="space-y-3">{items.map(render_account)}</div>
+                  </div>
+                ))}
+              </div>
+            )
+          })()}
         </div>
+      )}
+      </>
       )}
     </div>
   )

@@ -17,7 +17,7 @@ const TYPE_STYLES: Record<string, { dot: string; text: string; sign: string }> =
   adjustment: { dot: 'bg-gray-400',   text: 'text-gray-500',   sign: '±' },
 }
 
-export function TransactionsPage() {
+export function TransactionsPage({ embedded = false }: { embedded?: boolean }) {
   const settings    = useSettings()
   const refresh_key = useSyncRefresh()
 
@@ -87,13 +87,15 @@ export function TransactionsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 pb-6">
+    <div className={embedded ? '' : 'min-h-screen bg-gray-50 dark:bg-gray-900 pb-6'}>
 
-      {/* Header */}
-      <div className="bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-700 px-4 py-3 flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900 dark:text-white">Transactions</h1>
-        <SyncIndicator />
-      </div>
+      {/* Header — hidden when embedded; MoneyPage provides the outer header */}
+      {!embedded && (
+        <div className="bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-700 px-4 py-3 flex items-center justify-between">
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white">Transactions</h1>
+          <SyncIndicator />
+        </div>
+      )}
 
       {/* Month navigation */}
       <div className="bg-white dark:bg-gray-900 px-4 py-2 flex items-center justify-between border-b border-gray-100 dark:border-gray-700">
