@@ -11,6 +11,9 @@ import {
   get_day_note, save_day_note_text, delete_event_local,
   EVENT_COLORS, event_subtitle, countdown_label, build_upcoming_reminders,
 } from '../lib/calendar'
+import {
+  list_tasks, save_task_log, tasks_due_on, new_task_log,
+} from '../lib/tasks'
 import { db, live } from '../lib/db'
 import { useAuth } from '../contexts/AuthContext'
 import {
@@ -18,7 +21,7 @@ import {
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
-import type { CalendarEvent, FinancialDate } from '../lib/types'
+import type { CalendarEvent, FinancialDate, Task, TaskLog } from '../lib/types'
 
 const FIN_DATE_LABELS: Record<string, string> = {
   loan_emi:        'EMI due',
@@ -28,6 +31,12 @@ const FIN_DATE_LABELS: Record<string, string> = {
   card_emi:        'Card EMI',
   fd_maturity:     'FD matures',
   rd_maturity:     'RD matures',
+}
+
+const PRIORITY_DOT: Record<string, string> = {
+  high:   'bg-green-500',
+  medium: 'bg-amber-400',
+  low:    'bg-gray-300',
 }
 
 export function CalendarPage() {
@@ -44,6 +53,10 @@ export function CalendarPage() {
   const [editing_event, set_editing_event] = useState<CalendarEvent | null>(null)
   const [deleting_id,   set_deleting_id]   = useState<string | null>(null)
   const [fin_dates_map, set_fin_dates_map] = useState<Record<string, FinancialDate[]>>({})
+  const [tasks,          set_tasks]          = useState<Task[]>([])
+  const [task_dates_map, set_task_dates_map] = useState<Record<string, Task[]>>({})
+  const [selected_logs,  set_selected_logs]  = useState<Record<string, TaskLog>>({})
+  const [log_saving,     set_log_saving]     = useState<string | null>(null)
 
   const year  = current.getFullYear()
   const month = current.getMonth() + 1
@@ -68,6 +81,26 @@ export function CalendarPage() {
     } catch {
       // Financial dates are non-critical; silently ignore errors
     }
+
+    // Load tasks and compute which days have non-daily tasks due (calendar dots)
+    try {
+      const loaded_tasks = await list_tasks()
+      set_tasks(loaded_tasks)
+      const non_daily = loaded_tasks.filter(t => t.active && t.rruleString !== null)
+      const tmap: Record<string, Task[]> = {}
+      const days_in_month = eachDayOfInterval({
+        start: startOfMonth(current),
+        end:   endOfMonth(current),
+      })
+      for (const day of days_in_month) {
+        const day_str = format(day, 'yyyy-MM-dd')
+        const due = tasks_due_on(non_daily, day_str)
+        if (due.length > 0) tmap[day_str] = due
+      }
+      set_task_dates_map(tmap)
+    } catch {
+      // Task dates are non-critical
+    }
   }, [year, month, refresh_key])
 
   useEffect(() => { void load_month() }, [load_month])
@@ -75,7 +108,17 @@ export function CalendarPage() {
   useEffect(() => {
     void list_events_for_date(selected_date).then(set_day_events)
     void get_day_note(selected_date).then(n => set_day_note(n?.text ?? ''))
-  }, [selected_date, month_events])
+    // Load task logs for the selected date
+    void db.taskLogs
+      .where('taskId').anyOf(tasks.map(t => t.id))
+      .filter(r => r.date === selected_date && r.deletedAt === null)
+      .toArray()
+      .then(logs => {
+        const lmap: Record<string, TaskLog> = {}
+        for (const l of logs) lmap[l.taskId] = l
+        set_selected_logs(lmap)
+      })
+  }, [selected_date, month_events, tasks])
 
   const month_start = startOfMonth(current)
   const month_end   = endOfMonth(current)
@@ -111,6 +154,23 @@ export function CalendarPage() {
     set_note_saving(true)
     try { await save_day_note_text(selected_date, day_note) }
     finally { set_note_saving(false) }
+  }
+
+  async function handle_task_log(task: Task, status: 'done' | 'skipped') {
+    set_log_saving(task.id)
+    try {
+      await save_task_log(new_task_log(task.id, selected_date, status))
+      // Reload logs for selected date
+      const logs = await db.taskLogs
+        .where('taskId').anyOf(tasks.map(t => t.id))
+        .filter(r => r.date === selected_date && r.deletedAt === null)
+        .toArray()
+      const lmap: Record<string, TaskLog> = {}
+      for (const l of logs) lmap[l.taskId] = l
+      set_selected_logs(lmap)
+    } finally {
+      set_log_saving(null)
+    }
   }
 
   const today_str = format(new Date(), 'yyyy-MM-dd')
@@ -160,6 +220,7 @@ export function CalendarPage() {
           const is_selected = day_str === selected_date
           const dot_events  = events_map[day_str] ?? []
           const has_fin     = (fin_dates_map[day_str]?.length ?? 0) > 0
+          const has_tasks   = (task_dates_map[day_str]?.length ?? 0) > 0
 
           return (
             <button
@@ -187,6 +248,9 @@ export function CalendarPage() {
                 ))}
                 {has_fin && (
                   <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-amber-400" />
+                )}
+                {has_tasks && (
+                  <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-teal-400" />
                 )}
               </div>
             </button>
@@ -283,6 +347,55 @@ export function CalendarPage() {
                     )}
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* Tasks due on selected date */}
+          {tasks_due_on(tasks, selected_date).length > 0 && (
+            <div className="mb-4">
+              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Tasks</p>
+              <div className="space-y-1.5">
+                {tasks_due_on(tasks, selected_date).map(task => {
+                  const log     = selected_logs[task.id]
+                  const is_done = log?.status === 'done'
+                  const is_skip = log?.status === 'skipped'
+                  return (
+                    <div
+                      key={task.id}
+                      className={`flex items-center gap-3 rounded-xl px-3 py-2.5 border
+                        ${is_done ? 'bg-green-50 border-green-200' : is_skip ? 'bg-gray-50 border-gray-200' : 'bg-white border-gray-100'}`}
+                    >
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${PRIORITY_DOT[task.priority]}`} />
+                      <p className={`text-sm flex-1 ${is_done ? 'line-through text-gray-400' : 'text-gray-700'}`}>
+                        {task.title}
+                      </p>
+                      {log ? (
+                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-lg flex-shrink-0
+                          ${is_done ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                          {is_done ? 'Done ✓' : 'Skipped'}
+                        </span>
+                      ) : (
+                        <div className="flex gap-1 flex-shrink-0">
+                          <button
+                            onClick={() => handle_task_log(task, 'done')}
+                            disabled={log_saving === task.id}
+                            className="text-xs font-semibold text-white bg-indigo-600 px-2 py-1 rounded-lg disabled:opacity-50"
+                          >
+                            Done
+                          </button>
+                          <button
+                            onClick={() => handle_task_log(task, 'skipped')}
+                            disabled={log_saving === task.id}
+                            className="text-xs font-semibold text-gray-600 bg-gray-100 px-2 py-1 rounded-lg disabled:opacity-50"
+                          >
+                            Skip
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             </div>
           )}
