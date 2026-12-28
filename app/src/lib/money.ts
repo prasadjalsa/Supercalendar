@@ -1,5 +1,5 @@
 import { db, softDelete, live } from './db'
-import type { Account, CreditCard, Loan, FD, RD, Transaction } from './types'
+import type { Account, CreditCard, Loan, FD, RD, Transaction, CardEMI, IncomeSource } from './types'
 
 // ── Accounts ──────────────────────────────────────────────────────────────────
 
@@ -145,4 +145,48 @@ export async function compute_all_balances(): Promise<Record<string, number>> {
   }
 
   return balances
+}
+
+// ── CardEMI ───────────────────────────────────────────────────────────────────
+
+export async function save_card_emi(emi: CardEMI): Promise<void> {
+  await db.cardEmis.put(emi)
+}
+
+export async function delete_card_emi(id: string): Promise<void> {
+  await softDelete(db.cardEmis, id)
+}
+
+export async function list_card_emis(): Promise<CardEMI[]> {
+  return live(db.cardEmis).toArray()
+}
+
+export async function list_card_emis_for_card(card_id: string): Promise<CardEMI[]> {
+  return db.cardEmis
+    .filter(e => e.cardId === card_id && e.deletedAt === null)
+    .toArray()
+}
+
+// ── IncomeSources ─────────────────────────────────────────────────────────────
+
+export async function save_income_source(src: IncomeSource): Promise<void> {
+  await db.incomeSources.put(src)
+}
+
+export async function delete_income_source(id: string): Promise<void> {
+  await softDelete(db.incomeSources, id)
+}
+
+export async function list_income_sources(): Promise<IncomeSource[]> {
+  return live(db.incomeSources).toArray()
+}
+
+// ── Full transaction list (for forecast) ─────────────────────────────────────
+
+export async function list_all_transactions(): Promise<Transaction[]> {
+  return db.transactions
+    .orderBy('date')
+    .reverse()
+    .filter(t => t.deletedAt === null)
+    .toArray()
 }

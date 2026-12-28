@@ -1,8 +1,339 @@
+import { useState, useEffect } from 'react'
+import { format, addMonths } from 'date-fns'
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  ReferenceLine, Line, ComposedChart,
+} from 'recharts'
+import {
+  list_accounts, compute_all_balances,
+  list_loans, list_fds, list_rds, list_card_emis,
+  list_all_transactions, list_income_sources,
+} from '../lib/money'
+import { compute_forecast, monthly_summary } from '../lib/forecast'
+import type { MonthSummary } from '../lib/forecast'
+import type { ForecastItem } from '../lib/types'
+
+function fmt_inr_compact(n: number): string {
+  if (Math.abs(n) >= 100000) return `₹${(n / 100000).toFixed(1)}L`
+  if (Math.abs(n) >= 1000)   return `₹${(n / 1000).toFixed(0)}K`
+  return `₹${Math.round(n).toLocaleString('en-IN')}`
+}
+
+function fmt_inr(n: number): string {
+  return `₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+}
+
+interface WhatIfItem {
+  id: string
+  label: string
+  amount: string   // positive=inflow, negative=outflow
+  month: string    // YYYY-MM
+}
+
 export function ReportsPage() {
+  const [active_tab, set_active_tab] = useState<'forecast' | 'reports'>('forecast')
+  const [summaries,  set_summaries]  = useState<MonthSummary[]>([])
+  const [loading,    set_loading]    = useState(true)
+  const [total_balance, set_total_balance] = useState(0)
+
+  const [expanded_month, set_expanded_month] = useState<string | null>(null)
+
+  const [what_if_items,     set_what_if_items]     = useState<WhatIfItem[]>([])
+  const [show_what_if_form, set_show_what_if_form] = useState(false)
+  const [wi_label,          set_wi_label]          = useState('')
+  const [wi_amount,         set_wi_amount]         = useState('')
+  const [wi_sign,           set_wi_sign]           = useState<'in' | 'out'>('out')
+  const [wi_month,          set_wi_month]          = useState(() => {
+    const next = addMonths(new Date(), 1)
+    return format(next, 'yyyy-MM')
+  })
+
+  const today_str = format(new Date(), 'yyyy-MM-dd')
+
+  useEffect(() => {
+    load_forecast()
+  }, [what_if_items])
+
+  async function load_forecast() {
+    set_loading(true)
+    try {
+      const [acc, balances, loans, fds, rds, emis, txns, sources] = await Promise.all([
+        list_accounts(),
+        compute_all_balances(),
+        list_loans(),
+        list_fds(),
+        list_rds(),
+        list_card_emis(),
+        list_all_transactions(),
+        list_income_sources(),
+      ])
+
+      const agg_balance = Object.values(balances).reduce((s, b) => s + b, 0)
+      set_total_balance(agg_balance)
+
+      const forecast_items = compute_forecast(
+        12, acc, loans, fds, rds, emis, txns, sources, today_str,
+      )
+
+      // Merge in what-if items
+      const wi_forecast: ForecastItem[] = what_if_items.map(wi => ({
+        date: wi.month + '-01',   // first of the chosen month as a proxy
+        source: wi.id,
+        accountId: '',
+        amount: wi.amount,
+        confidence: 'estimated' as const,
+        label: wi.label + ' (what-if)',
+      }))
+
+      const all_items = [...forecast_items, ...wi_forecast].sort((a, b) => a.date.localeCompare(b.date))
+      const month_sums = monthly_summary(all_items, agg_balance, 12, today_str)
+      set_summaries(month_sums)
+    } finally {
+      set_loading(false)
+    }
+  }
+
+  function add_what_if() {
+    if (!wi_label.trim() || !parseFloat(wi_amount)) return
+    const amount = wi_sign === 'out'
+      ? `-${parseFloat(wi_amount)}`
+      : String(parseFloat(wi_amount))
+    const item: WhatIfItem = {
+      id: 'wi_' + Date.now(),
+      label: wi_label.trim(),
+      amount,
+      month: wi_month,
+    }
+    set_what_if_items(prev => [...prev, item])
+    set_wi_label('')
+    set_wi_amount('')
+    set_show_what_if_form(false)
+  }
+
+  function remove_what_if(id: string) {
+    set_what_if_items(prev => prev.filter(w => w.id !== id))
+  }
+
+  // Build chart data
+  const chart_data = summaries.map(s => ({
+    month: format(new Date(s.year_month + '-15'), 'MMM'),
+    inflows:  Math.round(s.inflows),
+    outflows: Math.round(s.outflows),
+    balance:  Math.round(s.closing),
+  }))
+
   return (
-    <div className="p-4">
-      <h1 className="text-xl font-semibold text-gray-900 mb-1">Reports</h1>
-      <p className="text-sm text-gray-500">Charts and analytics built in Phase 7.</p>
+    <div className="flex flex-col h-full">
+      <div className="px-4 pt-4 pb-2">
+        <h1 className="text-xl font-semibold text-gray-900">Reports</h1>
+      </div>
+
+      {/* Tab bar */}
+      <div className="flex border-b border-gray-100 mx-4">
+        <button
+          onClick={() => set_active_tab('forecast')}
+          className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
+            active_tab === 'forecast'
+              ? 'text-indigo-600 border-b-2 border-indigo-600'
+              : 'text-gray-500'
+          }`}
+        >
+          Forecast
+        </button>
+        <button
+          onClick={() => set_active_tab('reports')}
+          className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
+            active_tab === 'reports'
+              ? 'text-indigo-600 border-b-2 border-indigo-600'
+              : 'text-gray-500'
+          }`}
+        >
+          Reports
+        </button>
+      </div>
+
+      {/* Reports placeholder */}
+      {active_tab === 'reports' && (
+        <div className="flex-1 flex items-center justify-center">
+          <p className="text-sm text-gray-400">Charts and analytics built in Phase 7.</p>
+        </div>
+      )}
+
+      {/* Forecast tab */}
+      {active_tab === 'forecast' && (
+        <div className="flex-1 overflow-y-auto">
+          {loading ? (
+            <div className="flex-1 flex items-center justify-center py-20">
+              <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : (
+            <div className="pb-6">
+
+              {/* Current balance summary */}
+              <div className="px-4 py-4 border-b border-gray-100">
+                <p className="text-xs text-gray-400 mb-0.5">Current balance (all accounts)</p>
+                <p className={`text-2xl font-bold ${total_balance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>
+                  {total_balance >= 0 ? '' : '−'}{fmt_inr(total_balance)}
+                </p>
+              </div>
+
+              {/* Bar chart */}
+              {summaries.length > 0 && (
+                <div className="px-2 pt-4 pb-2">
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide px-2 mb-3">12-month projection</p>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <ComposedChart data={chart_data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                      <XAxis dataKey="month" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_inr_compact(v)} axisLine={false} tickLine={false} width={48} />
+                      <Tooltip
+                        formatter={(value: number, name: string) => [fmt_inr(value), name]}
+                        labelStyle={{ fontSize: 12 }}
+                        contentStyle={{ fontSize: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}
+                      />
+                      <ReferenceLine y={0} stroke="#e5e7eb" />
+                      <Bar dataKey="inflows"  name="Inflows"  fill="#22c55e" radius={[2, 2, 0, 0]} maxBarSize={20} />
+                      <Bar dataKey="outflows" name="Outflows" fill="#ef4444" radius={[2, 2, 0, 0]} maxBarSize={20} />
+                      <Line type="monotone" dataKey="balance" name="Balance" stroke="#6366f1" dot={false} strokeWidth={2} />
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+
+              {/* What-if chips */}
+              {what_if_items.length > 0 && (
+                <div className="px-4 pb-2 flex flex-wrap gap-2">
+                  {what_if_items.map(wi => (
+                    <div key={wi.id} className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">
+                      <span className="text-xs text-amber-700">{wi.label} · {parseFloat(wi.amount) > 0 ? '+' : '−'}{fmt_inr(Math.abs(parseFloat(wi.amount)))}</span>
+                      <button onClick={() => remove_what_if(wi.id)} className="text-amber-400 text-xs font-bold">×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* What-if add form */}
+              {show_what_if_form ? (
+                <div className="mx-4 mb-3 bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+                  <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide">What-if scenario</p>
+                  <input
+                    type="text"
+                    value={wi_label}
+                    onChange={e => set_wi_label(e.target.value)}
+                    placeholder="Description (e.g. New EMI)"
+                    className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                    autoFocus
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={wi_amount}
+                      onChange={e => set_wi_amount(e.target.value)}
+                      placeholder="Amount (₹)"
+                      className="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                    />
+                    <select
+                      value={wi_sign}
+                      onChange={e => set_wi_sign(e.target.value as 'in' | 'out')}
+                      className="text-sm border border-gray-200 rounded-lg px-2 py-2 bg-white focus:outline-none"
+                    >
+                      <option value="out">Outflow</option>
+                      <option value="in">Inflow</option>
+                    </select>
+                  </div>
+                  <input
+                    type="month"
+                    value={wi_month}
+                    onChange={e => set_wi_month(e.target.value)}
+                    className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                  />
+                  <div className="flex gap-3">
+                    <button onClick={add_what_if} className="text-sm font-semibold text-indigo-600">Add</button>
+                    <button onClick={() => set_show_what_if_form(false)} className="text-sm text-gray-400">Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="px-4 pb-3">
+                  <button
+                    onClick={() => set_show_what_if_form(true)}
+                    className="text-xs font-medium text-amber-600 border border-amber-200 rounded-full px-3 py-1"
+                  >
+                    + Add what-if scenario
+                  </button>
+                </div>
+              )}
+
+              {/* Monthly table */}
+              <div className="px-4">
+                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Month by month</p>
+                <div className="space-y-1">
+                  {summaries.map(s => {
+                    const is_expanded = expanded_month === s.year_month
+                    const month_label = format(new Date(s.year_month + '-15'), 'MMMM yyyy')
+                    return (
+                      <div key={s.year_month} className={`rounded-xl overflow-hidden ${s.has_shortfall ? 'bg-red-50 border border-red-100' : 'bg-white border border-gray-100'}`}>
+                        <button
+                          onClick={() => set_expanded_month(is_expanded ? null : s.year_month)}
+                          className="w-full px-4 py-3 text-left"
+                        >
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className={`text-sm font-semibold ${s.has_shortfall ? 'text-red-700' : 'text-gray-800'}`}>
+                                {month_label}
+                              </p>
+                              <p className="text-xs text-gray-400">
+                                In {fmt_inr_compact(s.inflows)} · Out {fmt_inr_compact(s.outflows)}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className={`text-sm font-bold ${s.closing >= 0 ? 'text-gray-800' : 'text-red-600'}`}>
+                                {s.closing >= 0 ? '' : '−'}{fmt_inr(s.closing)}
+                              </p>
+                              <p className="text-xs text-gray-400">end balance</p>
+                            </div>
+                          </div>
+                        </button>
+
+                        {/* Expanded day-level items */}
+                        {is_expanded && s.items.length > 0 && (
+                          <div className="border-t border-gray-100 divide-y divide-gray-50">
+                            {s.items.map((item, idx) => {
+                              const amount = parseFloat(item.amount)
+                              return (
+                                <div key={idx} className="flex items-center justify-between px-4 py-2.5">
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-sm text-gray-700 truncate">{item.label}</p>
+                                    <p className="text-xs text-gray-400">{format(new Date(item.date + 'T12:00:00'), 'd MMM')}{item.confidence === 'estimated' ? ' · est.' : ''}</p>
+                                  </div>
+                                  <p className={`text-sm font-semibold flex-shrink-0 ml-3 ${amount >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                    {amount >= 0 ? '+' : '−'}{fmt_inr(Math.abs(amount))}
+                                  </p>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+                        {is_expanded && s.items.length === 0 && (
+                          <div className="border-t border-gray-100 px-4 py-3">
+                            <p className="text-xs text-gray-400">No scheduled items this month.</p>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {summaries.length === 0 && (
+                  <div className="text-center py-16">
+                    <p className="text-gray-400 text-sm">No forecast data yet.</p>
+                    <p className="text-gray-400 text-xs mt-1">Add loans, FDs, RDs, or income sources in your profile.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

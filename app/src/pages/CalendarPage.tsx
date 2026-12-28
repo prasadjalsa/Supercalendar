@@ -13,7 +13,21 @@ import {
 } from '../lib/calendar'
 import { db, live } from '../lib/db'
 import { useAuth } from '../contexts/AuthContext'
-import type { CalendarEvent } from '../lib/types'
+import {
+  list_accounts, list_loans, list_fds, list_rds, list_card_emis,
+} from '../lib/money'
+import { compute_financial_dates } from '../lib/forecast'
+import type { CalendarEvent, FinancialDate } from '../lib/types'
+
+const FIN_DATE_LABELS: Record<string, string> = {
+  loan_emi:        'EMI due',
+  rd_debit:        'RD debit',
+  card_statement:  'Statement close',
+  card_due:        'Card due',
+  card_emi:        'Card EMI',
+  fd_maturity:     'FD matures',
+  rd_maturity:     'RD matures',
+}
 
 export function CalendarPage() {
   const { uid, data_key } = useAuth()
@@ -27,6 +41,7 @@ export function CalendarPage() {
   const [show_form,     set_show_form]     = useState(false)
   const [editing_event, set_editing_event] = useState<CalendarEvent | null>(null)
   const [deleting_id,   set_deleting_id]   = useState<string | null>(null)
+  const [fin_dates_map, set_fin_dates_map] = useState<Record<string, FinancialDate[]>>({})
 
   const year  = current.getFullYear()
   const month = current.getMonth() + 1
@@ -34,6 +49,23 @@ export function CalendarPage() {
   const load_month = useCallback(async () => {
     const events = await list_events_for_month(year, month)
     set_month_events(events)
+
+    // Load financial dates for this month
+    try {
+      const range_start = format(startOfMonth(current), 'yyyy-MM-dd')
+      const range_end   = format(endOfMonth(current), 'yyyy-MM-dd')
+      const [acc, loans, fds, rds, emis] = await Promise.all([
+        list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(),
+      ])
+      const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis)
+      const fmap: Record<string, FinancialDate[]> = {}
+      for (const fd of fin) {
+        fmap[fd.date] = [...(fmap[fd.date] ?? []), fd]
+      }
+      set_fin_dates_map(fmap)
+    } catch {
+      // Financial dates are non-critical; silently ignore errors
+    }
   }, [year, month])
 
   useEffect(() => { void load_month() }, [load_month])
@@ -124,7 +156,8 @@ export function CalendarPage() {
           const outside    = !isSameMonth(day, current)
           const is_today   = isToday(day)
           const is_selected = day_str === selected_date
-          const dot_events = events_map[day_str] ?? []
+          const dot_events  = events_map[day_str] ?? []
+          const has_fin     = (fin_dates_map[day_str]?.length ?? 0) > 0
 
           return (
             <button
@@ -141,7 +174,7 @@ export function CalendarPage() {
               `}>
                 {format(day, 'd')}
               </span>
-              {/* Up to 3 event-type dots */}
+              {/* Up to 3 event dots + amber dot for financial dates */}
               <div className="flex gap-0.5 mt-0.5 h-2 items-center">
                 {dot_events.slice(0, 3).map((ev, i) => (
                   <span
@@ -150,6 +183,9 @@ export function CalendarPage() {
                     style={{ backgroundColor: EVENT_COLORS[ev.type] }}
                   />
                 ))}
+                {has_fin && (
+                  <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-amber-400" />
+                )}
               </div>
             </button>
           )
@@ -232,8 +268,24 @@ export function CalendarPage() {
           )}
 
           {/* Day note */}
-          <div>
-            <p className="text-xs font-medium text-gray-500 mb-1">Day note</p>
+          {(fin_dates_map[selected_date]?.length ?? 0) > 0 && (
+            <div className="mb-4">
+              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Financial</p>
+              <div className="space-y-1.5">
+                {(fin_dates_map[selected_date] ?? []).map((fd, i) => (
+                  <div key={i} className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-xl px-3 py-2.5">
+                    <p className="text-sm text-gray-700">{fd.label || FIN_DATE_LABELS[fd.kind] || fd.kind}</p>
+                    {fd.amount && fd.amount !== '0' && (
+                      <p className="text-sm font-semibold text-amber-700">
+                        ₹{parseFloat(fd.amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
             <textarea
               value={day_note}
               onChange={e => set_day_note(e.target.value)}

@@ -13,6 +13,7 @@ import {
   list_loans, delete_loan,
   list_fds, delete_fd,
   list_rds, delete_rd,
+  list_income_sources, delete_income_source,
 } from '../lib/money'
 import {
   loan_amortize, fd_maturity_date, fd_net_maturity,
@@ -23,13 +24,15 @@ import { LoanForm } from '../components/LoanForm'
 import { FDForm } from '../components/FDForm'
 import { RDForm } from '../components/RDForm'
 import { SetupWizard } from '../components/SetupWizard'
-import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD } from '../lib/types'
+import { IncomeSourceForm } from '../components/IncomeSourceForm'
+import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource } from '../lib/types'
 
 type FinOpenForm =
   | { kind: 'account'; initial: Account | CreditCard | null }
   | { kind: 'loan'; initial: Loan | null }
   | { kind: 'fd'; initial: FD | null }
   | { kind: 'rd'; initial: RD | null }
+  | { kind: 'income_source'; initial: IncomeSource | null }
   | null
 
 function fmt_inr(n: number): string {
@@ -79,14 +82,15 @@ export function ProfilePage() {
   const [demo_msg, set_demo_msg] = useState('')
 
   // Finance section state
-  const [fin_accounts, set_fin_accounts] = useState<(Account | CreditCard)[]>([])
-  const [fin_balances, set_fin_balances] = useState<Record<string, number>>({})
-  const [fin_loans,    set_fin_loans]    = useState<Loan[]>([])
-  const [fin_fds,      set_fin_fds]      = useState<FD[]>([])
-  const [fin_rds,      set_fin_rds]      = useState<RD[]>([])
-  const [fin_loading,  set_fin_loading]  = useState(true)
-  const [fin_form,     set_fin_form]     = useState<FinOpenForm>(null)
-  const [show_wizard,  set_show_wizard]  = useState(false)
+  const [fin_accounts,       set_fin_accounts]       = useState<(Account | CreditCard)[]>([])
+  const [fin_balances,       set_fin_balances]       = useState<Record<string, number>>({})
+  const [fin_loans,          set_fin_loans]          = useState<Loan[]>([])
+  const [fin_fds,            set_fin_fds]            = useState<FD[]>([])
+  const [fin_rds,            set_fin_rds]            = useState<RD[]>([])
+  const [fin_income_sources, set_fin_income_sources] = useState<IncomeSource[]>([])
+  const [fin_loading,        set_fin_loading]        = useState(true)
+  const [fin_form,           set_fin_form]           = useState<FinOpenForm>(null)
+  const [show_wizard,        set_show_wizard]        = useState(false)
 
   const is_admin = !!uid && uid === admin_uid
 
@@ -109,18 +113,20 @@ export function ProfilePage() {
   async function load_finance() {
     set_fin_loading(true)
     try {
-      const [acc, bal, ln, fd_list, rd_list] = await Promise.all([
+      const [acc, bal, ln, fd_list, rd_list, src_list] = await Promise.all([
         list_accounts(),
         compute_all_balances(),
         list_loans(),
         list_fds(),
         list_rds(),
+        list_income_sources(),
       ])
       set_fin_accounts(acc)
       set_fin_balances(bal)
       set_fin_loans(ln)
       set_fin_fds(fd_list)
       set_fin_rds(rd_list)
+      set_fin_income_sources(src_list)
     } finally {
       set_fin_loading(false)
     }
@@ -307,6 +313,21 @@ export function ProfilePage() {
           onClose={() => set_fin_form(null)}
           onDelete={target ? async () => {
             await delete_rd(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
+    if (fin_form.kind === 'income_source') {
+      const target = fin_form.initial
+      return (
+        <IncomeSourceForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_income_source(target.id)
             set_fin_form(null)
             load_finance()
           } : undefined}
@@ -636,6 +657,39 @@ export function ProfilePage() {
                       </div>
                       <button
                         onClick={() => set_fin_form({ kind: 'rd', initial: r })}
+                        className="text-xs text-indigo-600"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </FinSubSection>
+
+            {/* Income Sources */}
+            <FinSubSection
+              title="Income Sources"
+              onAdd={() => set_fin_form({ kind: 'income_source', initial: null })}
+              add_label="Add source"
+            >
+              {fin_income_sources.length === 0 ? (
+                <p className="text-xs text-gray-400 py-1">No income sources added.</p>
+              ) : fin_income_sources.map(src => {
+                const day_match = src.rruleString.match(/BYMONTHDAY=(\d+)/)
+                const day = day_match ? day_match[1] : '?'
+                return (
+                  <div key={src.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">{src.name}</p>
+                      <p className="text-xs text-gray-400 capitalize">{src.type} · day {day} of month</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {src.type === 'fixed' && (
+                        <p className="text-sm font-semibold text-green-700">{fmt_inr(parseFloat(src.expectedAmount))}</p>
+                      )}
+                      <button
+                        onClick={() => set_fin_form({ kind: 'income_source', initial: src })}
                         className="text-xs text-indigo-600"
                       >
                         Edit

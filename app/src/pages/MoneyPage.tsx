@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react'
-import { format, addDays } from 'date-fns'
+import { format, addDays, addMonths } from 'date-fns'
 import {
   list_accounts, delete_account, compute_all_balances,
   list_recent_transactions, delete_transaction,
+  list_card_emis,
 } from '../lib/money'
+import { statement_close_date, card_due_date } from '../lib/finance'
 import { AccountForm } from '../components/AccountForm'
 import { TransactionForm } from '../components/TransactionForm'
-import type { Account, CreditCard, Transaction } from '../lib/types'
+import { CardEMIForm } from '../components/CardEMIForm'
+import type { Account, CreditCard, Transaction, CardEMI } from '../lib/types'
 
 function fmt_inr(amount: number): string {
   return `₹${Math.abs(amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
@@ -34,16 +37,23 @@ function group_by_date(txns: Transaction[]): { label: string; date: string; item
 }
 
 export function MoneyPage() {
-  const [active_tab,    set_active_tab]    = useState<'accounts' | 'transactions'>('accounts')
-  const [accounts,      set_accounts]      = useState<(Account | CreditCard)[]>([])
-  const [balances,      set_balances]      = useState<Record<string, number>>({})
-  const [transactions,  set_transactions]  = useState<Transaction[]>([])
-  const [loading,       set_loading]       = useState(true)
+  const today_str = format(new Date(), 'yyyy-MM-dd')
+
+  const [active_tab,       set_active_tab]       = useState<'accounts' | 'transactions'>('accounts')
+  const [accounts,         set_accounts]         = useState<(Account | CreditCard)[]>([])
+  const [balances,         set_balances]         = useState<Record<string, number>>({})
+  const [transactions,     set_transactions]     = useState<Transaction[]>([])
+  const [card_emis,        set_card_emis]        = useState<CardEMI[]>([])
+  const [loading,          set_loading]          = useState(true)
+  const [expanded_card_id, set_expanded_card_id] = useState<string | null>(null)
 
   const [show_account_form, set_show_account_form] = useState(false)
   const [editing_account,   set_editing_account]   = useState<Account | CreditCard | null>(null)
   const [show_tx_form,      set_show_tx_form]      = useState(false)
   const [editing_tx,        set_editing_tx]        = useState<Transaction | null>(null)
+  const [show_emi_form,     set_show_emi_form]     = useState(false)
+  const [emi_tx,            set_emi_tx]            = useState<Transaction | null>(null)
+  const [emi_card,          set_emi_card]          = useState<CreditCard | null>(null)
 
   useEffect(() => {
     load_data()
@@ -52,20 +62,22 @@ export function MoneyPage() {
   async function load_data() {
     set_loading(true)
     try {
-      const [acc, bal, txns] = await Promise.all([
+      const [acc, bal, txns, emis] = await Promise.all([
         list_accounts(),
         compute_all_balances(),
         list_recent_transactions(),
+        list_card_emis(),
       ])
       set_accounts(acc)
       set_balances(bal)
       set_transactions(txns)
+      set_card_emis(emis)
     } finally {
       set_loading(false)
     }
   }
 
-  // Forms
+  // Forms — full-screen overlays
   if (show_account_form) {
     const target = editing_account
     return (
@@ -96,6 +108,18 @@ export function MoneyPage() {
           set_editing_tx(null)
           load_data()
         } : undefined}
+      />
+    )
+  }
+
+  if (show_emi_form && emi_tx && emi_card) {
+    const tx_ref = emi_tx
+    return (
+      <CardEMIForm
+        transaction={tx_ref}
+        card={emi_card}
+        onSave={() => { set_show_emi_form(false); set_emi_tx(null); set_emi_card(null); load_data() }}
+        onClose={() => { set_show_emi_form(false); set_emi_tx(null); set_emi_card(null) }}
       />
     )
   }
@@ -152,6 +176,151 @@ export function MoneyPage() {
                   const bal = balances[account.id] ?? 0
                   const is_cc = account.type === 'credit_card'
                   const cc = account as CreditCard
+                  const is_expanded = expanded_card_id === account.id
+
+                  if (is_cc) {
+                    // Credit card: tap toggles expansion
+                    const next_close = statement_close_date(today_str, cc.statementDay)
+                    const prev_close = addMonths(new Date(next_close), -1).toISOString().slice(0, 10)
+                    const due_date   = card_due_date(next_close, cc.dueDay)
+                    const limit_num  = parseFloat(cc.creditLimit) || 0
+                    const available  = limit_num > 0 ? limit_num - bal : 0
+                    const util_pct   = limit_num > 0 ? (bal / limit_num) * 100 : 0
+
+                    // Unbilled spends: CC expenses since previous statement close, not yet converted to EMI
+                    // Uses the recent transactions list (last 50); sufficient for most unbilled periods
+                    const unbilled = transactions.filter(
+                      t => t.accountId === account.id
+                        && t.date > prev_close
+                        && (t.type === 'expense')
+                        && !t.emiId,
+                    )
+                    const active_emis = card_emis.filter(e => e.cardId === account.id && e.status === 'active')
+
+                    return (
+                      <div key={account.id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                        {/* Card header row */}
+                        <button
+                          onClick={() => set_expanded_card_id(is_expanded ? null : account.id)}
+                          className="w-full p-4 text-left"
+                        >
+                          <div className="flex items-start justify-between">
+                            <div>
+                              <p className="text-sm font-semibold text-gray-900">{account.name}</p>
+                              <p className="text-xs text-gray-400 mt-0.5">Credit card</p>
+                            </div>
+                            <div className="text-right flex items-center gap-2">
+                              <div>
+                                <p className={`text-lg font-bold ${bal > 0 ? 'text-orange-600' : 'text-green-600'}`}>
+                                  {bal > 0 ? `${fmt_inr(bal)} owed` : 'No outstanding'}
+                                </p>
+                                {cc.creditLimit && (
+                                  <p className="text-xs text-gray-400">
+                                    Limit {fmt_inr(parseFloat(cc.creditLimit))}
+                                  </p>
+                                )}
+                              </div>
+                              <span className="text-gray-400 text-sm">{is_expanded ? '▲' : '▼'}</span>
+                            </div>
+                          </div>
+                        </button>
+
+                        {/* Expanded detail */}
+                        {is_expanded && (
+                          <div className="border-t border-gray-100 px-4 py-3 space-y-4 bg-gray-50">
+
+                            {/* Statement / due info */}
+                            <div className="flex gap-3 text-xs text-gray-500">
+                              <span>Closes <strong className="text-gray-700">{next_close}</strong></span>
+                              <span>·</span>
+                              <span>Due <strong className="text-gray-700">{due_date}</strong></span>
+                            </div>
+
+                            {/* Available limit */}
+                            {limit_num > 0 && (
+                              <div>
+                                <div className="flex justify-between text-xs mb-1">
+                                  <span className="text-gray-500">Available limit</span>
+                                  <span className={`font-medium ${util_pct >= 80 ? 'text-red-600' : util_pct >= 30 ? 'text-amber-600' : 'text-green-700'}`}>
+                                    {fmt_inr(available)} ({Math.round(util_pct)}% used)
+                                  </span>
+                                </div>
+                                <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${util_pct >= 80 ? 'bg-red-500' : util_pct >= 30 ? 'bg-amber-400' : 'bg-green-500'}`}
+                                    style={{ width: `${Math.min(100, util_pct)}%` }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Unbilled spends */}
+                            {unbilled.length > 0 && (
+                              <div>
+                                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Unbilled spends</p>
+                                <div className="space-y-1">
+                                  {unbilled.map(tx => (
+                                    <div key={tx.id} className="flex items-center justify-between bg-white rounded-xl px-3 py-2.5">
+                                      <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-medium text-gray-800 truncate">
+                                          {tx.category ?? tx.note ?? tx.type}
+                                        </p>
+                                        <p className="text-xs text-gray-400">{tx.date}</p>
+                                      </div>
+                                      <div className="flex items-center gap-2 flex-shrink-0">
+                                        <span className="text-sm font-semibold text-red-600">
+                                          {fmt_inr(parseFloat(tx.amount))}
+                                        </span>
+                                        <button
+                                          onClick={() => {
+                                            set_emi_tx(tx)
+                                            set_emi_card(cc)
+                                            set_show_emi_form(true)
+                                          }}
+                                          className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-1 rounded-lg"
+                                        >
+                                          → EMI
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Active CardEMIs */}
+                            {active_emis.length > 0 && (
+                              <div>
+                                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Active EMIs</p>
+                                <div className="space-y-1">
+                                  {active_emis.map(emi => (
+                                    <div key={emi.id} className="flex items-center justify-between bg-white rounded-xl px-3 py-2.5">
+                                      <p className="text-sm text-gray-700">
+                                        EMI · {emi.tenureMonths} months
+                                      </p>
+                                      <span className="text-sm font-semibold text-gray-700">
+                                        {fmt_inr(parseFloat(emi.installmentAmount))}/mo
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Edit button */}
+                            <button
+                              onClick={() => { set_editing_account(cc); set_show_account_form(true) }}
+                              className="w-full py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 rounded-xl"
+                            >
+                              Edit card details
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  }
+
+                  // Non-CC account: tap opens AccountForm
                   return (
                     <button
                       key={account.id}
@@ -161,28 +330,11 @@ export function MoneyPage() {
                       <div className="flex items-start justify-between">
                         <div>
                           <p className="text-sm font-semibold text-gray-900">{account.name}</p>
-                          <p className="text-xs text-gray-400 capitalize mt-0.5">
-                            {account.type === 'credit_card' ? 'Credit card' : account.type}
-                          </p>
+                          <p className="text-xs text-gray-400 capitalize mt-0.5">{account.type}</p>
                         </div>
-                        <div className="text-right">
-                          {is_cc ? (
-                            <>
-                              <p className={`text-lg font-bold ${bal > 0 ? 'text-orange-600' : 'text-green-600'}`}>
-                                {bal > 0 ? `${fmt_inr(bal)} owed` : 'No outstanding'}
-                              </p>
-                              {cc.creditLimit && (
-                                <p className="text-xs text-gray-400">
-                                  Limit {fmt_inr(parseFloat(cc.creditLimit))}
-                                </p>
-                              )}
-                            </>
-                          ) : (
-                            <p className={`text-lg font-bold ${bal >= 0 ? 'text-green-700' : 'text-red-600'}`}>
-                              {fmt_inr(bal)}
-                            </p>
-                          )}
-                        </div>
+                        <p className={`text-lg font-bold ${bal >= 0 ? 'text-green-700' : 'text-red-600'}`}>
+                          {fmt_inr(bal)}
+                        </p>
                       </div>
                     </button>
                   )
@@ -249,6 +401,7 @@ export function MoneyPage() {
                               <p className="text-xs text-gray-400 truncate">
                                 {display_account?.name ?? ''}
                                 {tx.note && tx.category ? ` · ${tx.note}` : ''}
+                                {tx.emiId ? ' · EMI' : ''}
                               </p>
                             </div>
                             <p className={`text-sm font-semibold flex-shrink-0 ${
