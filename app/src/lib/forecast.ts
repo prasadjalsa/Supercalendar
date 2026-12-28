@@ -1,4 +1,4 @@
-import { addMonths, getDaysInMonth, format, addDays } from 'date-fns'
+import { addMonths, getDaysInMonth, format, addDays, differenceInMonths } from 'date-fns'
 import { RRule } from 'rrule'
 import {
   fd_maturity_date, fd_net_maturity, fd_payout_schedule,
@@ -6,7 +6,7 @@ import {
   statement_close_date, card_due_date, card_emi_close_date,
 } from './finance'
 import type {
-  Account, CreditCard, Loan, FD, RD, CardEMI, IncomeSource,
+  Account, CreditCard, Loan, FD, RD, CardEMI, IncomeSource, Investment, Bill,
   FinancialDate, FinancialDateKind, ForecastItem,
 } from './types'
 
@@ -59,6 +59,7 @@ export function compute_financial_dates(
   fds: FD[],
   rds: RD[],
   card_emis: CardEMI[],
+  bills: Bill[] = [],
 ): FinancialDate[] {
   const results: FinancialDate[] = []
 
@@ -151,6 +152,21 @@ export function compute_financial_dates(
     }
   }
 
+  // Bill due dates
+  for (const bill of bills) {
+    if (bill.deletedAt || bill.dueDay === null) continue
+    const range_start_d = new Date(range_start)
+    let d = new Date(range_start_d.getFullYear(), range_start_d.getMonth(), 1)
+    for (let i = 0; i < 15; i++) {
+      const date = clamp_to_month(d.getFullYear(), d.getMonth(), bill.dueDay)
+      if (date > range_end) break
+      if (date >= range_start) {
+        add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId)
+      }
+      d = addMonths(d, 1)
+    }
+  }
+
   results.sort((a, b) => a.date.localeCompare(b.date))
   return results
 }
@@ -166,6 +182,8 @@ export function compute_forecast(
   _card_emis: CardEMI[],
   income_sources: IncomeSource[],
   today: string,
+  investments: Investment[] = [],
+  bills: Bill[] = [],
 ): ForecastItem[] {
   const items: ForecastItem[] = []
 
@@ -260,6 +278,37 @@ export function compute_forecast(
     if (rd.deletedAt) continue
     const mat_date = rd_maturity_date(rd)
     add_item(mat_date, rd.id, '', rd_net_maturity(rd).toFixed(2), `${rd.name} RD maturity`, 'fixed')
+  }
+
+  // SIP monthly debits (outflow)
+  for (const inv of investments) {
+    if (inv.deletedAt || inv.monthlyAmount === null || inv.sipDay === null) continue
+    let d = addMonths(new Date(today), 1)
+    while (d.toISOString().slice(0, 10) <= range_end) {
+      const date = clamp_to_month(d.getFullYear(), d.getMonth(), inv.sipDay)
+      if (date >= range_start && date <= range_end) {
+        add_item(date, inv.id, inv.accountId ?? '', `-${inv.monthlyAmount}`, `${inv.name} SIP`, 'fixed')
+      }
+      d = addMonths(d, 1)
+    }
+  }
+
+  // Bill outflows — skip months already marked paid
+  for (const bill of bills) {
+    if (bill.deletedAt || bill.dueDay === null) continue
+    let d = new Date(today)
+    d = new Date(d.getFullYear(), d.getMonth(), 1) // start of current month
+    while (d.toISOString().slice(0, 10) <= range_end) {
+      const ym = format(d, 'yyyy-MM')
+      const date = clamp_to_month(d.getFullYear(), d.getMonth(), bill.dueDay)
+      if (date >= range_start && date <= range_end) {
+        const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
+        if (!is_paid) {
+          add_item(date, bill.id, bill.accountId ?? '', `-${bill.amount}`, bill.name, 'fixed')
+        }
+      }
+      d = addMonths(d, 1)
+    }
   }
 
   items.sort((a, b) => a.date.localeCompare(b.date))

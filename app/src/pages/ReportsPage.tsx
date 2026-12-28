@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { format, addMonths } from 'date-fns'
+import { format, addMonths, differenceInMonths } from 'date-fns'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import {
   Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -9,10 +9,11 @@ import {
   list_accounts, compute_all_balances,
   list_loans, list_fds, list_rds, list_card_emis,
   list_income_sources, save_income_source,
+  list_investments, list_bills,
 } from '../lib/money'
 import { compute_forecast, monthly_summary } from '../lib/forecast'
 import type { MonthSummary } from '../lib/forecast'
-import type { ForecastItem, IncomeSource } from '../lib/types'
+import type { ForecastItem, IncomeSource, Investment, Loan, FD, RD, Account, CreditCard } from '../lib/types'
 
 function fmt_inr_compact(n: number): string {
   if (Math.abs(n) >= 100000) return `₹${(n / 100000).toFixed(1)}L`
@@ -32,7 +33,7 @@ interface WhatIfItem {
 }
 
 export function ReportsPage() {
-  const [active_tab, set_active_tab] = useState<'forecast' | 'reports'>('forecast')
+  const [active_tab, set_active_tab] = useState<'forecast' | 'net_worth' | 'reports'>('forecast')
   const [summaries,  set_summaries]  = useState<MonthSummary[]>([])
   const [loading,    set_loading]    = useState(true)
   const [total_balance, set_total_balance] = useState(0)
@@ -43,6 +44,14 @@ export function ReportsPage() {
   // key = `${source_id}:${year_month}`
   const [editing_override, set_editing_override] = useState<string | null>(null)
   const [override_input,   set_override_input]   = useState('')
+
+  // Net worth data
+  const [nw_accounts,     set_nw_accounts]     = useState<(Account | CreditCard)[]>([])
+  const [nw_balances,     set_nw_balances]     = useState<Record<string, number>>({})
+  const [nw_loans,        set_nw_loans]        = useState<Loan[]>([])
+  const [nw_fds,          set_nw_fds]          = useState<FD[]>([])
+  const [nw_rds,          set_nw_rds]          = useState<RD[]>([])
+  const [nw_investments,  set_nw_investments]  = useState<Investment[]>([])
 
   const [what_if_items,     set_what_if_items]     = useState<WhatIfItem[]>([])
   const [show_what_if_form, set_show_what_if_form] = useState(false)
@@ -64,7 +73,7 @@ export function ReportsPage() {
   async function load_forecast() {
     set_loading(true)
     try {
-      const [acc, balances, loans, fds, rds, emis, sources] = await Promise.all([
+      const [acc, balances, loans, fds, rds, emis, sources, inv, bills_data] = await Promise.all([
         list_accounts(),
         compute_all_balances(),
         list_loans(),
@@ -72,6 +81,8 @@ export function ReportsPage() {
         list_rds(),
         list_card_emis(),
         list_income_sources(),
+        list_investments(),
+        list_bills(),
       ])
 
       const acc_map     = new Map(acc.map(a => [a.id, a]))
@@ -81,9 +92,15 @@ export function ReportsPage() {
       )
       set_total_balance(agg_balance)
       set_income_sources(sources)
+      set_nw_accounts(acc)
+      set_nw_balances(balances)
+      set_nw_loans(loans)
+      set_nw_fds(fds)
+      set_nw_rds(rds)
+      set_nw_investments(inv)
 
       const forecast_items = compute_forecast(
-        12, acc, loans, fds, rds, emis, sources, today_str,
+        12, acc, loans, fds, rds, emis, sources, today_str, inv, bills_data,
       )
 
       // Merge in what-if items
@@ -167,6 +184,16 @@ export function ReportsPage() {
           Forecast
         </button>
         <button
+          onClick={() => set_active_tab('net_worth')}
+          className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
+            active_tab === 'net_worth'
+              ? 'text-indigo-600 border-b-2 border-indigo-600'
+              : 'text-gray-500'
+          }`}
+        >
+          Net Worth
+        </button>
+        <button
           onClick={() => set_active_tab('reports')}
           className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
             active_tab === 'reports'
@@ -184,6 +211,142 @@ export function ReportsPage() {
           <p className="text-sm text-gray-400">Charts and analytics built in Phase 7.</p>
         </div>
       )}
+
+      {/* Net Worth tab */}
+      {active_tab === 'net_worth' && (() => {
+        const acc_map = new Map(nw_accounts.map(a => [a.id, a]))
+
+        const liquid = Object.entries(nw_balances).reduce((s, [id, b]) =>
+          acc_map.get(id)?.type !== 'credit_card' ? s + b : s, 0,
+        )
+        const fd_value = nw_fds.filter(f => !f.deletedAt).reduce((s, f) =>
+          s + parseFloat(f.principal), 0,
+        )
+        const rd_value = nw_rds.filter(r => !r.deletedAt).reduce((s, r) => {
+          const paid_count = r.installments.filter(i => i.status === 'paid').length
+          return s + paid_count * parseFloat(r.monthlyInstallment)
+        }, 0)
+        const inv_value = nw_investments.filter(i => !i.deletedAt).reduce((s, i) =>
+          s + parseFloat(i.currentValue), 0,
+        )
+        const total_assets = liquid + fd_value + rd_value + inv_value
+
+        const now = new Date()
+        const loan_liability = nw_loans.filter(l => !l.deletedAt).reduce((s, l) => {
+          const months_elapsed = Math.max(0, differenceInMonths(now, new Date(l.startDate)))
+          const remaining = Math.max(0, l.tenureMonths - months_elapsed)
+          return s + remaining * parseFloat(l.emiAmount)
+        }, 0)
+        const cc_liability = Object.entries(nw_balances).reduce((s, [id, b]) =>
+          acc_map.get(id)?.type === 'credit_card' ? s + Math.max(0, b) : s, 0,
+        )
+        const total_liabilities = loan_liability + cc_liability
+
+        const net_worth = total_assets - total_liabilities
+
+        return (
+          <div className="flex-1 overflow-y-auto">
+            <div className="px-4 py-6 space-y-4">
+
+              {/* Net worth headline */}
+              <div className={`rounded-2xl px-5 py-5 text-center ${net_worth >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">Net Worth</p>
+                <p className={`text-3xl font-bold ${net_worth >= 0 ? 'text-green-700' : 'text-red-600'}`}>
+                  {net_worth >= 0 ? '' : '−'}{fmt_inr(net_worth)}
+                </p>
+              </div>
+
+              {/* Assets */}
+              <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 bg-gray-50 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Assets</p>
+                  <p className="text-sm font-bold text-gray-800">{fmt_inr(total_assets)}</p>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  <div className="flex items-center justify-between px-4 py-2.5">
+                    <p className="text-sm text-gray-600">Cash &amp; savings</p>
+                    <p className={`text-sm font-semibold ${liquid >= 0 ? 'text-gray-800' : 'text-red-600'}`}>
+                      {liquid >= 0 ? '' : '−'}{fmt_inr(liquid)}
+                    </p>
+                  </div>
+                  {fd_value > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Fixed deposits</p>
+                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(fd_value)}</p>
+                    </div>
+                  )}
+                  {rd_value > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Recurring deposits</p>
+                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(rd_value)}</p>
+                    </div>
+                  )}
+                  {inv_value > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Investments</p>
+                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(inv_value)}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Liabilities */}
+              <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 bg-gray-50 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Liabilities</p>
+                  <p className="text-sm font-bold text-red-600">{fmt_inr(total_liabilities)}</p>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  {loan_liability > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Loans (remaining)</p>
+                      <p className="text-sm font-semibold text-red-600">{fmt_inr(loan_liability)}</p>
+                    </div>
+                  )}
+                  {cc_liability > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Credit cards</p>
+                      <p className="text-sm font-semibold text-red-600">{fmt_inr(cc_liability)}</p>
+                    </div>
+                  )}
+                  {total_liabilities === 0 && (
+                    <div className="px-4 py-3">
+                      <p className="text-xs text-gray-400">No liabilities.</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {nw_investments.filter(i => !i.deletedAt).length > 0 && (
+                <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
+                  <div className="px-4 py-3 bg-gray-50">
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Investment breakdown</p>
+                  </div>
+                  <div className="divide-y divide-gray-50">
+                    {nw_investments.filter(i => !i.deletedAt).map(inv => {
+                      const gain = parseFloat(inv.currentValue) - parseFloat(inv.invested)
+                      const gain_pct = parseFloat(inv.invested) > 0
+                        ? (gain / parseFloat(inv.invested)) * 100 : 0
+                      return (
+                        <div key={inv.id} className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-700">{inv.name}</p>
+                          <div className="text-right">
+                            <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(inv.currentValue))}</p>
+                            <p className={`text-xs ${gain_pct >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                              {gain_pct >= 0 ? '+' : ''}{gain_pct.toFixed(1)}%
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Forecast tab */}
       {active_tab === 'forecast' && (

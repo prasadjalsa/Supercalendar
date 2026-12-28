@@ -14,6 +14,8 @@ import {
   list_fds, delete_fd,
   list_rds, delete_rd,
   list_income_sources, delete_income_source,
+  list_investments, delete_investment, save_investment,
+  list_bills, delete_bill, save_bill,
 } from '../lib/money'
 import {
   loan_amortize, fd_maturity_date, fd_net_maturity,
@@ -25,10 +27,12 @@ import { FDForm } from '../components/FDForm'
 import { RDForm } from '../components/RDForm'
 import { SetupWizard } from '../components/SetupWizard'
 import { IncomeSourceForm } from '../components/IncomeSourceForm'
+import { InvestmentForm } from '../components/InvestmentForm'
+import { BillForm } from '../components/BillForm'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import { useSyncStats } from '../hooks/useSyncStats'
 import { enqueue_all_local_data } from '../lib/outbox'
-import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource } from '../lib/types'
+import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource, Investment, Bill } from '../lib/types'
 
 type FinOpenForm =
   | { kind: 'account'; initial: Account | CreditCard | null }
@@ -36,6 +40,8 @@ type FinOpenForm =
   | { kind: 'fd'; initial: FD | null }
   | { kind: 'rd'; initial: RD | null }
   | { kind: 'income_source'; initial: IncomeSource | null }
+  | { kind: 'investment'; initial: Investment | null }
+  | { kind: 'bill'; initial: Bill | null }
   | null
 
 function fmt_inr(n: number): string {
@@ -106,6 +112,8 @@ export function ProfilePage() {
   const [fin_fds,            set_fin_fds]            = useState<FD[]>([])
   const [fin_rds,            set_fin_rds]            = useState<RD[]>([])
   const [fin_income_sources, set_fin_income_sources] = useState<IncomeSource[]>([])
+  const [fin_investments,    set_fin_investments]    = useState<Investment[]>([])
+  const [fin_bills,          set_fin_bills]          = useState<Bill[]>([])
   const [fin_loading,        set_fin_loading]        = useState(true)
   const [fin_form,           set_fin_form]           = useState<FinOpenForm>(null)
   const [show_wizard,        set_show_wizard]        = useState(false)
@@ -132,13 +140,15 @@ export function ProfilePage() {
   async function load_finance() {
     set_fin_loading(true)
     try {
-      const [acc, bal, ln, fd_list, rd_list, src_list] = await Promise.all([
+      const [acc, bal, ln, fd_list, rd_list, src_list, inv_list, bill_list] = await Promise.all([
         list_accounts(),
         compute_all_balances(),
         list_loans(),
         list_fds(),
         list_rds(),
         list_income_sources(),
+        list_investments(),
+        list_bills(),
       ])
       set_fin_accounts(acc)
       set_fin_balances(bal)
@@ -146,6 +156,8 @@ export function ProfilePage() {
       set_fin_fds(fd_list)
       set_fin_rds(rd_list)
       set_fin_income_sources(src_list)
+      set_fin_investments(inv_list)
+      set_fin_bills(bill_list)
     } finally {
       set_fin_loading(false)
     }
@@ -304,6 +316,20 @@ export function ProfilePage() {
     return inviter_of[member_uid] === uid
   }
 
+  async function handle_mark_bill_paid(bill: Bill) {
+    const ym = format(new Date(), 'yyyy-MM')
+    const existing = bill.monthlyStatus ?? []
+    const updated: Bill = {
+      ...bill,
+      monthlyStatus: [
+        ...existing.filter(s => s.yearMonth !== ym),
+        { yearMonth: ym, paid: true, paidDate: format(new Date(), 'yyyy-MM-dd') },
+      ],
+    }
+    await save_bill(updated)
+    load_finance()
+  }
+
   // Finance forms — render as full-screen overlays before the page content
   if (show_wizard) {
     return <SetupWizard onDone={() => { set_show_wizard(false); load_finance() }} />
@@ -379,6 +405,36 @@ export function ProfilePage() {
           onClose={() => set_fin_form(null)}
           onDelete={target ? async () => {
             await delete_income_source(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
+    if (fin_form.kind === 'investment') {
+      const target = fin_form.initial
+      return (
+        <InvestmentForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_investment(target.id)
+            set_fin_form(null)
+            load_finance()
+          } : undefined}
+        />
+      )
+    }
+    if (fin_form.kind === 'bill') {
+      const target = fin_form.initial
+      return (
+        <BillForm
+          initial={target}
+          onSave={() => { set_fin_form(null); load_finance() }}
+          onClose={() => set_fin_form(null)}
+          onDelete={target ? async () => {
+            await delete_bill(target.id)
             set_fin_form(null)
             load_finance()
           } : undefined}
@@ -741,6 +797,95 @@ export function ProfilePage() {
                       )}
                       <button
                         onClick={() => set_fin_form({ kind: 'income_source', initial: src })}
+                        className="text-xs text-indigo-600"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </FinSubSection>
+
+            {/* Investments */}
+            <FinSubSection
+              title="Investments"
+              onAdd={() => set_fin_form({ kind: 'investment', initial: null })}
+              add_label="Add investment"
+            >
+              {fin_investments.length === 0 ? (
+                <p className="text-xs text-gray-400 py-1">No investments added.</p>
+              ) : fin_investments.map(inv => {
+                const inv_amt = parseFloat(inv.invested)
+                const cur_amt = parseFloat(inv.currentValue)
+                const gain_pct = inv_amt > 0 ? ((cur_amt - inv_amt) / inv_amt) * 100 : 0
+                const type_labels: Record<string, string> = {
+                  sip: 'SIP', mutual_fund: 'MF', stock: 'Stock', other: 'Other',
+                }
+                return (
+                  <div key={inv.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">{inv.name}</p>
+                      <p className="text-xs text-gray-400">
+                        {type_labels[inv.type] ?? inv.type}
+                        {inv.monthlyAmount ? ` · ₹${parseFloat(inv.monthlyAmount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}/mo` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-gray-800">{fmt_inr(cur_amt)}</p>
+                        <p className={`text-xs font-medium ${gain_pct >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                          {gain_pct >= 0 ? '+' : ''}{gain_pct.toFixed(1)}%
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => set_fin_form({ kind: 'investment', initial: inv })}
+                        className="text-xs text-indigo-600"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </FinSubSection>
+
+            {/* Bills */}
+            <FinSubSection
+              title="Bills"
+              onAdd={() => set_fin_form({ kind: 'bill', initial: null })}
+              add_label="Add bill"
+            >
+              {fin_bills.length === 0 ? (
+                <p className="text-xs text-gray-400 py-1">No bills added.</p>
+              ) : fin_bills.map(bill => {
+                const ym = format(new Date(), 'yyyy-MM')
+                const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
+                return (
+                  <div key={bill.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">{bill.name}</p>
+                      <p className="text-xs text-gray-400">
+                        Due day {bill.dueDay}{bill.autoDebit ? ' · auto-debit' : ''}
+                        {bill.isEstimated ? ' · est.' : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-gray-700">{fmt_inr(parseFloat(bill.amount))}</p>
+                        {is_paid ? (
+                          <p className="text-xs text-green-600 font-medium">Paid ✓</p>
+                        ) : (
+                          <button
+                            onClick={() => void handle_mark_bill_paid(bill)}
+                            className="text-xs text-indigo-600 font-medium"
+                          >
+                            Mark paid
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => set_fin_form({ kind: 'bill', initial: bill })}
                         className="text-xs text-indigo-600"
                       >
                         Edit

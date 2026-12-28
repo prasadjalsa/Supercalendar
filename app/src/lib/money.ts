@@ -1,6 +1,6 @@
 import { db, softDelete, live } from './db'
 import { enqueue_outbox } from './outbox'
-import type { Account, CreditCard, Loan, FD, RD, Transaction, CardEMI, IncomeSource } from './types'
+import type { Account, CreditCard, Loan, FD, RD, Transaction, CardEMI, IncomeSource, Investment, Bill } from './types'
 
 // ── Accounts ──────────────────────────────────────────────────────────────────
 
@@ -176,6 +176,40 @@ export async function delete_income_source(id: string): Promise<void> {
 
 export async function list_income_sources(): Promise<IncomeSource[]> {
   return live(db.incomeSources).toArray()
+}
+
+// ── Investments ───────────────────────────────────────────────────────────────
+
+export async function save_investment(inv: Investment): Promise<void> {
+  await db.investments.put(inv)
+  await enqueue_outbox('investments', inv.id, 'upsert', inv)
+}
+
+export async function delete_investment(id: string): Promise<void> {
+  await softDelete(db.investments, id)
+  const record = await db.investments.get(id)
+  if (record) await enqueue_outbox('investments', id, 'delete', record)
+}
+
+export async function list_investments(): Promise<Investment[]> {
+  return live(db.investments).toArray()
+}
+
+// ── Bills ─────────────────────────────────────────────────────────────────────
+
+export async function save_bill(bill: Bill): Promise<void> {
+  await db.bills.put(bill)
+  await enqueue_outbox('bills', bill.id, 'upsert', bill)
+}
+
+export async function delete_bill(id: string): Promise<void> {
+  await softDelete(db.bills, id)
+  const record = await db.bills.get(id)
+  if (record) await enqueue_outbox('bills', id, 'delete', record)
+}
+
+export async function list_bills(): Promise<Bill[]> {
+  return live(db.bills).toArray()
 }
 
 // ── Full transaction list (for forecast) ─────────────────────────────────────

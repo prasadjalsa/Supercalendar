@@ -17,7 +17,7 @@ import {
 import { db, live } from '../lib/db'
 import { useAuth } from '../contexts/AuthContext'
 import {
-  list_accounts, list_loans, list_fds, list_rds, list_card_emis,
+  list_accounts, list_loans, list_fds, list_rds, list_card_emis, list_bills,
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
@@ -31,6 +31,7 @@ const FIN_DATE_LABELS: Record<string, string> = {
   card_emi:        'Card EMI',
   fd_maturity:     'FD matures',
   rd_maturity:     'RD matures',
+  bill_due:        'Bill due',
 }
 
 const PRIORITY_DOT: Record<string, string> = {
@@ -69,10 +70,10 @@ export function CalendarPage() {
     try {
       const range_start = format(startOfMonth(current), 'yyyy-MM-dd')
       const range_end   = format(endOfMonth(current), 'yyyy-MM-dd')
-      const [acc, loans, fds, rds, emis] = await Promise.all([
-        list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(),
+      const [acc, loans, fds, rds, emis, bills] = await Promise.all([
+        list_accounts(), list_loans(), list_fds(), list_rds(), list_card_emis(), list_bills(),
       ])
-      const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis)
+      const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis, bills)
       const fmap: Record<string, FinancialDate[]> = {}
       for (const fd of fin) {
         fmap[fd.date] = [...(fmap[fd.date] ?? []), fd]

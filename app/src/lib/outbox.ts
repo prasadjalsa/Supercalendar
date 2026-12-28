@@ -36,6 +36,7 @@ export async function enqueue_all_local_data(): Promise<number> {
   const [
     accounts, loans, fds, rds, card_emis,
     income_sources, events, day_notes, tasks, task_logs,
+    investments, bills,
   ] = await Promise.all([
     db.accounts.toArray(),
     db.loans.toArray(),
@@ -47,6 +48,8 @@ export async function enqueue_all_local_data(): Promise<number> {
     db.dayNotes.toArray(),
     db.tasks.toArray(),
     db.taskLogs.toArray(),
+    db.investments.toArray(),
+    db.bills.toArray(),
   ])
 
   const sources: Array<[string, AnyRec[]]> = [
@@ -60,6 +63,8 @@ export async function enqueue_all_local_data(): Promise<number> {
     ['dayNotes',      day_notes      as unknown as AnyRec[]],
     ['tasks',         tasks          as unknown as AnyRec[]],
     ['taskLogs',      task_logs      as unknown as AnyRec[]],
+    ['investments',   investments    as unknown as AnyRec[]],
+    ['bills',         bills          as unknown as AnyRec[]],
   ]
 
   const items: OutboxItem[] = sources.flatMap(([table_name, records]) =>

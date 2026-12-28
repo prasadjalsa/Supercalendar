@@ -1,0 +1,161 @@
+import { useState } from 'react'
+import { newRecord } from '../lib/db'
+import { save_bill } from '../lib/money'
+import type { Bill } from '../lib/types'
+
+interface BillFormProps {
+  initial?: Bill | null
+  onSave: () => void
+  onClose: () => void
+  onDelete?: () => Promise<void>
+}
+
+export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) {
+  const is_edit = !!initial
+
+  const [name,         set_name]         = useState(initial?.name ?? '')
+  const [amount,       set_amount]       = useState(initial?.amount ?? '')
+  const [is_estimated, set_is_estimated] = useState(initial?.isEstimated ?? false)
+  const [due_day,      set_due_day]      = useState(String(initial?.dueDay ?? 1))
+  const [auto_debit,   set_auto_debit]   = useState(initial?.autoDebit ?? false)
+
+  const [error,          set_error]          = useState('')
+  const [saving,         set_saving]         = useState(false)
+  const [deleting,       set_deleting]       = useState(false)
+  const [confirm_delete, set_confirm_delete] = useState(false)
+
+  async function handle_save() {
+    if (!name.trim()) { set_error('Name is required.'); return }
+    const amt = parseFloat(amount)
+    if (!amt || amt <= 0) { set_error('Enter a valid amount.'); return }
+    const day = parseInt(due_day)
+    if (!day || day < 1 || day > 28) { set_error('Due day must be between 1 and 28.'); return }
+    set_error('')
+    set_saving(true)
+    try {
+      type Fields = Omit<Bill, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'schemaVersion'>
+      const fields: Fields = {
+        name:          name.trim(),
+        amount:        String(amt),
+        isEstimated:   is_estimated,
+        dueDay:        day,
+        rruleString:   null,
+        accountId:     initial?.accountId ?? '',
+        autoDebit:     auto_debit,
+        monthlyStatus: initial?.monthlyStatus ?? [],
+      }
+      const record: Bill = initial
+        ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
+        : newRecord<Bill>(fields)
+      await save_bill(record)
+      onSave()
+    } catch (e) {
+      set_error(e instanceof Error ? e.message : 'Failed to save.')
+      set_saving(false)
+    }
+  }
+
+  async function handle_delete() {
+    if (!confirm_delete) { set_confirm_delete(true); return }
+    set_deleting(true)
+    try { await onDelete!() } finally { set_deleting(false) }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-white">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900">
+          {is_edit ? 'Edit bill' : 'New bill'}
+        </h2>
+        <button
+          onClick={handle_save}
+          disabled={saving}
+          className="text-sm text-indigo-600 font-semibold disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-4 space-y-5">
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">Bill name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={e => set_name(e.target.value)}
+              placeholder="e.g. Electricity"
+              autoFocus
+              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Amount (₹)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={amount}
+                onChange={e => set_amount(e.target.value)}
+                placeholder="e.g. 2000"
+                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Due day (1–28)</label>
+              <input
+                type="number"
+                value={due_day}
+                onChange={e => set_due_day(e.target.value)}
+                min="1"
+                max="28"
+                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+            <div>
+              <p className="text-sm font-medium text-gray-700">Estimated amount</p>
+              <p className="text-xs text-gray-400">Amount varies month to month</p>
+            </div>
+            <button
+              onClick={() => set_is_estimated(v => !v)}
+              className={`w-11 h-6 rounded-full transition-colors relative ${is_estimated ? 'bg-indigo-600' : 'bg-gray-300'}`}
+            >
+              <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${is_estimated ? 'translate-x-5' : 'translate-x-0.5'}`} />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+            <div>
+              <p className="text-sm font-medium text-gray-700">Auto-debit</p>
+              <p className="text-xs text-gray-400">Debited automatically from account</p>
+            </div>
+            <button
+              onClick={() => set_auto_debit(v => !v)}
+              className={`w-11 h-6 rounded-full transition-colors relative ${auto_debit ? 'bg-indigo-600' : 'bg-gray-300'}`}
+            >
+              <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${auto_debit ? 'translate-x-5' : 'translate-x-0.5'}`} />
+            </button>
+          </div>
+
+          {error && <p className="text-sm text-red-500">{error}</p>}
+
+          {is_edit && onDelete && (
+            <button
+              onClick={handle_delete}
+              disabled={deleting}
+              className="w-full py-2.5 text-sm font-medium text-red-600 border border-red-200 rounded-xl disabled:opacity-50"
+            >
+              {deleting ? 'Deleting…' : confirm_delete ? 'Tap again to confirm delete' : 'Delete bill'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
