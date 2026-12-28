@@ -426,6 +426,20 @@ export function ProfilePage() {
         </svg>
       </Link>
 
+      {/* Help navigation card */}
+      <Link
+        to="/profile/help"
+        className="flex items-center justify-between bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 px-4 py-3"
+      >
+        <div>
+          <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">Help</p>
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">How-to, FAQ, and feature explanations</p>
+        </div>
+        <svg className="w-4 h-4 text-gray-300 dark:text-gray-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path d="M9 18l6-6-6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </Link>
+
       <Section title="Data">
         <button
           onClick={() => downloadBackup(data_key ?? undefined)}
