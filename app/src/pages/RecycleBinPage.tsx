@@ -18,7 +18,8 @@ type TableName = typeof TABLES[number]
 
 export function RecycleBinPage() {
   const navigate = useNavigate()
-  const [rows, setRows] = useState<DeletedRow[]>([])
+  const [rows,         setRows]         = useState<DeletedRow[]>([])
+  const [confirm_clear, set_confirm_clear] = useState(false)
 
   async function load() {
     const all: DeletedRow[] = []
@@ -45,15 +46,43 @@ export function RecycleBinPage() {
     await load()
   }
 
+  async function handleClearAll() {
+    for (const t of TABLES) {
+      const tbl = db[t as TableName] as import('dexie').Table<BaseRecord>
+      await tbl.filter(r => r.deletedAt !== null).delete()
+    }
+    set_confirm_clear(false)
+    setRows([])
+  }
+
   return (
     <div className="p-4">
-      <div className="flex items-center gap-2 mb-4">
-        <button onClick={() => navigate(-1)} className="p-1 -ml-1 text-gray-500">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path d="M15 18l-6-6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        </button>
-        <h1 className="text-xl font-semibold text-gray-900">Recycle bin</h1>
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2">
+          <button onClick={() => navigate(-1)} className="p-1 -ml-1 text-gray-500">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path d="M15 18l-6-6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          </button>
+          <h1 className="text-xl font-semibold text-gray-900">Recycle bin</h1>
+        </div>
+
+        {rows.length > 0 && (
+          confirm_clear ? (
+            <span className="flex items-center gap-2">
+              <span className="text-xs text-gray-500">Delete all {rows.length} items?</span>
+              <button onClick={handleClearAll} className="text-xs font-semibold text-red-600">Yes, clear</button>
+              <button onClick={() => set_confirm_clear(false)} className="text-xs text-gray-400">Cancel</button>
+            </span>
+          ) : (
+            <button
+              onClick={() => set_confirm_clear(true)}
+              className="text-xs font-medium text-red-500 border border-red-200 rounded-lg px-3 py-1.5"
+            >
+              Clear all
+            </button>
+          )
+        )}
       </div>
 
       {rows.length === 0 ? (
