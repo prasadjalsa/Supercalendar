@@ -269,7 +269,6 @@ export function CalendarPage() {
             <p className="text-sm text-gray-400 mb-4">No events on this day.</p>
           )}
 
-          {/* Day note */}
           {(fin_dates_map[selected_date]?.length ?? 0) > 0 && (
             <div className="mb-4">
               <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Financial</p>
@@ -288,6 +287,8 @@ export function CalendarPage() {
             </div>
           )}
 
+          {/* Day note */}
+          <div className="mb-4">
             <textarea
               value={day_note}
               onChange={e => set_day_note(e.target.value)}
