@@ -26,6 +26,8 @@ import { RDForm } from '../components/RDForm'
 import { SetupWizard } from '../components/SetupWizard'
 import { IncomeSourceForm } from '../components/IncomeSourceForm'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
+import { useSyncStats } from '../hooks/useSyncStats'
+import { enqueue_all_local_data } from '../lib/outbox'
 import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource } from '../lib/types'
 
 type FinOpenForm =
@@ -52,9 +54,22 @@ function loan_remaining(loan: Loan): { balance: string; months_left: number } {
   }
 }
 
+function time_ago(iso: string): string {
+  const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000)
+  if (mins < 1)  return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24)  return `${hrs}h ago`
+  return `${Math.floor(hrs / 24)}d ago`
+}
+
 export function ProfilePage() {
   const { data_key, display_name, uid, set_display_name } = useAuth()
   const refresh_key = useSyncRefresh()
+  const sync_stats  = useSyncStats()
+
+  const [push_loading, set_push_loading] = useState(false)
+  const [push_msg,     set_push_msg]     = useState('')
 
   const shown_name = display_name || get_local_name()
 
@@ -155,6 +170,20 @@ export function ProfilePage() {
       set_name_error(e instanceof Error ? e.message : 'Failed to save.')
     } finally {
       set_name_saving(false)
+    }
+  }
+
+  async function handle_push_all() {
+    set_push_loading(true)
+    set_push_msg('')
+    try {
+      const count = await enqueue_all_local_data()
+      set_push_msg(`${count} items queued — syncing now`)
+      setTimeout(() => set_push_msg(''), 6000)
+    } catch {
+      set_push_msg('Failed to queue — please try again')
+    } finally {
+      set_push_loading(false)
     }
   }
 
@@ -747,6 +776,53 @@ export function ProfilePage() {
         <Link to="/profile/recycle-bin" className="block text-sm text-gray-700 py-2">
           Recycle bin
         </Link>
+      </Section>
+
+      <Section title="Sync">
+        {/* Connection status */}
+        <div className="flex items-center justify-between py-2 border-b border-gray-100">
+          <div className="flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full flex-shrink-0 ${
+              !sync_stats.is_online ? 'bg-gray-300' :
+              sync_stats.has_error  ? 'bg-red-500' :
+              sync_stats.is_syncing ? 'bg-indigo-400 animate-pulse' :
+              'bg-green-500'
+            }`} />
+            <span className="text-sm text-gray-700">
+              {!sync_stats.is_online ? 'Offline' :
+               sync_stats.has_error  ? 'Sync error' :
+               sync_stats.is_syncing ? 'Syncing…' :
+               'Connected'}
+            </span>
+          </div>
+          {sync_stats.last_synced_at && (
+            <span className="text-xs text-gray-400">
+              Last synced {time_ago(sync_stats.last_synced_at)}
+            </span>
+          )}
+        </div>
+
+        {/* Outbox queue */}
+        <div className="flex items-center justify-between py-2 border-b border-gray-100">
+          <span className="text-sm text-gray-600">Pending push</span>
+          <span className={`text-sm font-medium ${
+            sync_stats.outbox_count > 0 ? 'text-amber-600' : 'text-gray-400'
+          }`}>
+            {sync_stats.outbox_count > 0
+              ? `${sync_stats.outbox_count} item${sync_stats.outbox_count === 1 ? '' : 's'}`
+              : 'None'}
+          </span>
+        </div>
+
+        {/* Push all local data */}
+        <button
+          onClick={handle_push_all}
+          disabled={push_loading || !sync_stats.is_online}
+          className="w-full text-left text-sm text-indigo-600 py-2 disabled:opacity-50"
+        >
+          {push_loading ? 'Queueing…' : 'Push all local data to cloud'}
+        </button>
+        {push_msg && <p className="text-xs text-gray-500 mt-0.5">{push_msg}</p>}
       </Section>
 
       <Section title="Demo">

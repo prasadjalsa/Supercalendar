@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { flush_outbox, pull_new_batches, listen_for_head_changes } from '../lib/sync'
+import { LS_LAST_SYNCED } from './useSyncStats'
 
 const SYNC_INTERVAL_MS = 10_000
 
@@ -33,15 +34,20 @@ export function useOutboxSync(): SyncStatus {
       is_running.current = true
       set_is_syncing(true)
       set_has_error(false)
+      window.dispatchEvent(new CustomEvent('sc:sync-start'))
+      let sync_ok = true
       try {
         await flush_outbox(current_uid, current_key)
         const applied = await pull_new_batches(current_uid, current_key)
         if (applied > 0) {
           window.dispatchEvent(new CustomEvent(SC_SYNC_EVENT))
         }
+        localStorage.setItem(LS_LAST_SYNCED, new Date().toISOString())
       } catch {
+        sync_ok = false
         set_has_error(true)
       } finally {
+        window.dispatchEvent(new CustomEvent('sc:sync-end', { detail: { error: !sync_ok } }))
         is_running.current = false
         set_is_syncing(false)
       }
