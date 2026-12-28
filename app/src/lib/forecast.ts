@@ -112,14 +112,16 @@ export function compute_financial_dates(
       addMonths(range_start_d, -1).toISOString().slice(0, 10),
       card.statementDay,
     )
-    // Advance until we're within or past the range
+    // Advance until we're past the range. The due date is checked independently because it
+    // always falls 15–30 days after the close — in the next month. We start one month early
+    // so the due date from last month's close is captured in the current range.
     for (let i = 0; i < 15; i++) {
-      if (close_candidate > range_end) break
+      const due = card_due_date(close_candidate, card.dueDay)
+      if (close_candidate > range_end && due > range_end) break
       if (close_candidate >= range_start) {
         add(close_candidate, 'card_statement', card.id, '0', `${card.name} statement`, card.id)
-        const due = card_due_date(close_candidate, card.dueDay)
-        add(due, 'card_due', card.id, '0', `${card.name} payment due`, card.id)
       }
+      add(due, 'card_due', card.id, '0', `${card.name} payment due`, card.id)
       close_candidate = addMonths(new Date(close_candidate), 1).toISOString().slice(0, 10)
     }
   }
