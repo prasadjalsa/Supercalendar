@@ -59,7 +59,17 @@ Check this file before diagnosing a reported error. It may already be documented
 
 ---
 
-## `gh` CLI not installed on dev machine
+## CI failure: extra `)}` after IIFE dot renderer in CalendarPage
+
+**Symptom:** CI fails with `TS1381: Unexpected token. Did you mean '{' or '}'?` on a line in `render_day_cell`.  
+**Cause:** The task-dot renderer uses an IIFE pattern `{has_tasks && (() => { ... })()}`. After the IIFE closing `})()}`, a stray `)}` was left over — likely from an earlier version that had a wrapping `()`. TypeScript sees the `)` as an unexpected token inside JSX.  
+**Fix:** Remove the extra `)}` immediately after `})()}`.  
+**File:** `app/src/pages/CalendarPage.tsx`, `render_day_cell`  
+**Seen:** 2026-12-28 (commit 24aa7cb). Fixed same day.
+
+---
+
+
 
 **Symptom:** `gh run list` fails with `command not found`.  
 **Fix:** `brew install gh && gh auth login` — then CI status can be checked from the terminal.

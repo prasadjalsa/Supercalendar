@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval,
   startOfWeek, endOfWeek, isSameMonth, isToday, addMonths, subMonths,
@@ -9,14 +9,14 @@ import { EventForm } from '../components/EventForm'
 import { schedule_reminder_jobs } from '../lib/notifications'
 import {
   list_events_for_month, list_events_for_date,
-  get_day_note, save_day_note_text, delete_event_local,
+  get_day_note, save_day_note_text, delete_event_local, save_event_local,
   EVENT_COLORS, event_subtitle, countdown_label, build_upcoming_reminders,
   build_financial_reminders, next_yearly_occurrence,
 } from '../lib/calendar'
 import {
   list_tasks, save_task_log, tasks_due_on, new_task_log,
 } from '../lib/tasks'
-import { db, live } from '../lib/db'
+import { db, live, newRecord } from '../lib/db'
 import { useAuth } from '../contexts/AuthContext'
 import {
   list_accounts, list_loans, list_fds, list_rds, list_card_emis, list_bills,
@@ -25,6 +25,7 @@ import {
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import type { CalendarEvent, FinancialDate, FinancialDateKind, Task, TaskLog } from '../lib/types'
+import { parse_ics, type IcsImportEvent } from '../lib/ics_import'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -139,6 +140,13 @@ export function CalendarPage() {
   const [list_loading,  set_list_loading]  = useState(false)
   // accounts map for account-name resolution in list grouping
   const [acc_name_map,  set_acc_name_map]  = useState<Record<string, string>>({})
+
+  // ── ICS import state
+  const [import_events,       set_import_events]       = useState<IcsImportEvent[]>([])
+  const [show_import_modal,   set_show_import_modal]   = useState(false)
+  const [import_selected,     set_import_selected]     = useState<Set<string>>(new Set())
+  const [import_loading,      set_import_loading]      = useState(false)
+  const ics_input_ref = useRef<HTMLInputElement>(null)
 
   const today_str = format(new Date(), 'yyyy-MM-dd')
   const year  = current.getFullYear()
@@ -356,6 +364,58 @@ export function CalendarPage() {
     set_deleting_id(null)
     await delete_event_local(id)
     await load_month()
+  }
+
+  // ── ICS import ────────────────────────────────────────────────────────────
+
+  function handle_ics_change() {
+    const file = ics_input_ref.current?.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const events = parse_ics(reader.result as string)
+      set_import_events(events)
+      set_import_selected(new Set(events.map(ev => ev.uid)))
+      set_show_import_modal(true)
+    }
+    reader.readAsText(file)
+    if (ics_input_ref.current) ics_input_ref.current.value = ''
+  }
+
+  async function handle_import_confirm() {
+    set_import_loading(true)
+    try {
+      for (const ev of import_events) {
+        if (!import_selected.has(ev.uid)) continue
+        const record = newRecord<CalendarEvent>({
+          title: ev.title,
+          date: ev.date,
+          type: ev.type,
+          category: null,
+          repeat: 'yearly',
+          startYear: ev.start_year,
+          reminderOffsets: [],
+          giftNotes: '',
+          notes: ev.notes,
+          rruleString: null,
+        })
+        await save_event_local(record)
+      }
+      set_show_import_modal(false)
+      set_import_events([])
+      set_import_selected(new Set())
+      void load_month()
+    } finally {
+      set_import_loading(false)
+    }
+  }
+
+  function toggle_import_item(uid: string) {
+    set_import_selected(prev => {
+      const next = new Set(prev)
+      if (next.has(uid)) next.delete(uid); else next.add(uid)
+      return next
+    })
   }
 
   async function handle_note_blur() {
@@ -628,7 +688,6 @@ export function CalendarPage() {
               />
             )
           })()}
-          )}
         </div>
       </button>
     )
@@ -773,15 +832,28 @@ export function CalendarPage() {
         <h1 className="text-base font-semibold text-gray-900">
           {main_view === 'list' ? 'Upcoming' : nav_label()}
         </h1>
-        <button
-          onClick={nav_next}
-          className="p-2 rounded-full hover:bg-gray-100 active:bg-gray-200"
-          aria-label="Next"
-        >
-          <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path d="M9 18l6-6-6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        </button>
+        <div className="flex items-center gap-0.5">
+          <button
+            onClick={() => ics_input_ref.current?.click()}
+            className="p-2 rounded-full hover:bg-gray-100 active:bg-gray-200"
+            aria-label="Import .ics file"
+            title="Import birthdays / anniversaries from .ics"
+          >
+            {/* upload / import icon */}
+            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 12V3m0 0l-3 3m3-3l3 3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          </button>
+          <button
+            onClick={nav_next}
+            className="p-2 rounded-full hover:bg-gray-100 active:bg-gray-200"
+            aria-label="Next"
+          >
+            <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path d="M9 18l6-6-6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
       {/* View toggle bar */}
@@ -888,6 +960,132 @@ export function CalendarPage() {
           onSave={handle_event_saved}
           onClose={() => { set_show_form(false); set_editing_event(null) }}
         />
+      )}
+
+      {/* Hidden ICS file input */}
+      <input
+        ref={ics_input_ref}
+        type="file"
+        accept=".ics"
+        className="hidden"
+        onChange={handle_ics_change}
+      />
+
+      {/* ICS import modal */}
+      {show_import_modal && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40">
+          <div className="bg-white rounded-t-2xl max-h-[80vh] flex flex-col">
+            {/* Header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900">Import from .ics</h2>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {import_events.length === 0
+                    ? 'No events found'
+                    : `${import_events.length} event${import_events.length === 1 ? '' : 's'} found`}
+                </p>
+              </div>
+              <button
+                onClick={() => { set_show_import_modal(false); set_import_events([]) }}
+                className="p-1.5 rounded-full hover:bg-gray-100 text-gray-400"
+                aria-label="Close"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path d="M6 18L18 6M6 6l12 12" strokeWidth="2" strokeLinecap="round"/>
+                </svg>
+              </button>
+            </div>
+
+            {/* Select-all bar */}
+            {import_events.length > 0 && (
+              <div className="flex items-center justify-between px-4 py-2 bg-gray-50 border-b border-gray-100">
+                <span className="text-xs text-gray-500">
+                  {import_selected.size} of {import_events.length} selected
+                </span>
+                <button
+                  className="text-xs text-indigo-600 font-medium"
+                  onClick={() => {
+                    if (import_selected.size === import_events.length) {
+                      set_import_selected(new Set())
+                    } else {
+                      set_import_selected(new Set(import_events.map(e => e.uid)))
+                    }
+                  }}
+                >
+                  {import_selected.size === import_events.length ? 'Deselect all' : 'Select all'}
+                </button>
+              </div>
+            )}
+
+            {/* Event list */}
+            <div className="overflow-y-auto flex-1">
+              {import_events.length === 0 ? (
+                <p className="text-sm text-gray-400 text-center py-10 px-4">
+                  No yearly birthdays or anniversaries found in this file.
+                </p>
+              ) : (
+                <ul className="divide-y divide-gray-50">
+                  {import_events.map(ev => {
+                    const checked = import_selected.has(ev.uid)
+                    const type_label = ev.type === 'birthday' ? 'Birthday' : ev.type === 'anniversary' ? 'Anniversary' : 'Event'
+                    const type_color = ev.type === 'birthday'
+                      ? 'bg-orange-50 text-orange-600'
+                      : ev.type === 'anniversary'
+                      ? 'bg-pink-50 text-pink-600'
+                      : 'bg-gray-100 text-gray-500'
+                    // Format date as "Mar 15" with optional birth year
+                    const [, mm_str, dd_str] = ev.date.split('-')
+                    const date_label = format(new Date(`2000-${mm_str}-${dd_str}T00:00:00`), 'MMM d')
+                    const year_label = ev.start_year ? ` · ${ev.start_year}` : ''
+                    return (
+                      <li key={ev.uid}>
+                        <button
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-gray-50"
+                          onClick={() => toggle_import_item(ev.uid)}
+                        >
+                          {/* Checkbox */}
+                          <span className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0
+                            ${checked ? 'bg-indigo-600 border-indigo-600' : 'border-gray-300'}`}
+                          >
+                            {checked && (
+                              <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M5 13l4 4L19 7" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            )}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-gray-900 truncate">{ev.title}</p>
+                            <p className="text-xs text-gray-400 mt-0.5">{date_label}{year_label}</p>
+                          </div>
+                          <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0 ${type_color}`}>
+                            {type_label}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex gap-2 px-4 py-3 border-t border-gray-100 pb-safe">
+              <button
+                onClick={() => { set_show_import_modal(false); set_import_events([]) }}
+                className="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm font-medium text-gray-600"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => { void handle_import_confirm() }}
+                disabled={import_selected.size === 0 || import_loading}
+                className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-medium disabled:opacity-50"
+              >
+                {import_loading ? 'Importing…' : `Import ${import_selected.size > 0 ? import_selected.size : ''}`}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
