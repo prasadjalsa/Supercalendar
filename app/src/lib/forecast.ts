@@ -159,7 +159,7 @@ export function compute_financial_dates(
 
 export function compute_forecast(
   months: number,
-  accounts: (Account | CreditCard)[],
+  _accounts: (Account | CreditCard)[],
   loans: Loan[],
   fds: FD[],
   rds: RD[],
