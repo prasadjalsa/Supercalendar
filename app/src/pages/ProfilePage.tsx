@@ -36,7 +36,7 @@ import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import { useSyncStats } from '../hooks/useSyncStats'
 import { SyncIndicator } from '../components/SyncIndicator'
 import { enqueue_all_local_data } from '../lib/outbox'
-import { fmt_currency } from '../lib/settings'
+import { fmt_currency, time_ago } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
 import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource, Investment, Bill, CalendarEvent } from '../lib/types'
 
@@ -62,14 +62,7 @@ function loan_remaining(loan: Loan): { balance: string; months_left: number } {
   }
 }
 
-function time_ago(iso: string): string {
-  const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000)
-  if (mins < 1)  return 'just now'
-  if (mins < 60) return `${mins}m ago`
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 24)  return `${hrs}h ago`
-  return `${Math.floor(hrs / 24)}d ago`
-}
+
 
 export function ProfilePage() {
   const settings = useSettings()
