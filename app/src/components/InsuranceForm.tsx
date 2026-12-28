@@ -96,7 +96,7 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. Family Health Plan"
               autoFocus
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -108,7 +108,7 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
                 value={provider}
                 onChange={e => set_provider(e.target.value)}
                 placeholder="e.g. HDFC Ergo"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
@@ -116,7 +116,7 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
               <select
                 value={ins_type}
                 onChange={e => set_ins_type(e.target.value)}
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 {INS_TYPES.map(t => (
                   <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>
@@ -136,7 +136,7 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
                 value={premium}
                 onChange={e => set_premium(e.target.value)}
                 placeholder="e.g. 12000"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
@@ -144,7 +144,7 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
               <select
                 value={frequency}
                 onChange={e => set_frequency(e.target.value as InsuranceFrequency)}
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 {(Object.keys(FREQ_LABELS) as InsuranceFrequency[]).map(f => (
                   <option key={f} value={f}>{FREQ_LABELS[f]}</option>
@@ -159,7 +159,7 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
               type="date"
               value={next_due_date}
               onChange={e => set_next_due_date(e.target.value)}
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -173,7 +173,7 @@ export function InsuranceForm({ initial, onSave, onClose, onDelete }: InsuranceF
               value={coverage}
               onChange={e => set_coverage(e.target.value)}
               placeholder="e.g. 500000"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 

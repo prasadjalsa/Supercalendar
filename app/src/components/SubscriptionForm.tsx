@@ -96,7 +96,7 @@ export function SubscriptionForm({ initial, onSave, onClose, onDelete }: Subscri
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. Netflix"
               autoFocus
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -111,7 +111,7 @@ export function SubscriptionForm({ initial, onSave, onClose, onDelete }: Subscri
                 value={amount}
                 onChange={e => set_amount(e.target.value)}
                 placeholder="e.g. 649"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
@@ -119,7 +119,7 @@ export function SubscriptionForm({ initial, onSave, onClose, onDelete }: Subscri
               <select
                 value={cycle}
                 onChange={e => set_cycle(e.target.value as SubscriptionCycle)}
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 {(Object.keys(CYCLE_LABELS) as SubscriptionCycle[]).map(c => (
                   <option key={c} value={c}>{CYCLE_LABELS[c]}</option>
@@ -134,7 +134,7 @@ export function SubscriptionForm({ initial, onSave, onClose, onDelete }: Subscri
               type="date"
               value={renewal_date}
               onChange={e => set_renewal_date(e.target.value)}
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -146,7 +146,7 @@ export function SubscriptionForm({ initial, onSave, onClose, onDelete }: Subscri
               <select
                 value={account_id}
                 onChange={e => set_account_id(e.target.value)}
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="">None</option>
                 {accounts.filter(a => !a.deletedAt).map(a => (

@@ -32,6 +32,9 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
   const [confirm_delete, set_confirm_delete] = useState(false)
   const [account_id,     set_account_id]     = useState(initial?.debitAccountId ?? '')
   const [accounts,       set_accounts]       = useState<(Account | CreditCard)[]>([])
+  const [paid_count,     set_paid_count]     = useState(() =>
+    initial?.installments.filter(i => i.status === 'paid').length ?? 0
+  )
 
   useEffect(() => {
     list_accounts().then(accs => set_accounts(accs.filter(a => !a.deletedAt))).catch(() => undefined)
@@ -52,7 +55,11 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
       // Preserve existing installments when editing; generate fresh ones for new RD
       let installments: RdInstallment[]
       if (initial) {
-        installments = initial.installments
+        const sorted = [...initial.installments].sort((a, b) => a.date.localeCompare(b.date))
+        installments = sorted.map((inst, idx) => ({
+          ...inst,
+          status: idx < paid_count ? 'paid' : 'scheduled',
+        }))
       } else {
         const start = new Date(start_date)
         installments = Array.from({ length: n }, (_, i) => {
@@ -129,7 +136,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. Post Office RD"
               autoFocus
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -140,7 +147,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
               value={bank}
               onChange={e => set_bank(e.target.value)}
               placeholder="e.g. Post Office"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -152,7 +159,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
               value={installment}
               onChange={e => set_installment(e.target.value)}
               placeholder="e.g. 5000"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -164,7 +171,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
               value={rate}
               onChange={e => set_rate(e.target.value)}
               placeholder="e.g. 7.0"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -177,7 +184,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
                 onChange={e => set_tenure(e.target.value)}
                 min="1"
                 placeholder="e.g. 12"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
@@ -188,7 +195,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
                 onChange={e => set_debit_day(e.target.value)}
                 min="1"
                 max="28"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
@@ -199,7 +206,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
               type="date"
               value={start_date}
               onChange={e => set_start_date(e.target.value)}
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -211,7 +218,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
               value={penalty_rate}
               onChange={e => set_penalty_rate(e.target.value)}
               placeholder="2"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -221,13 +228,46 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
             </p>
           )}
 
+          {is_edit && initial && initial.installments.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">
+                Installments paid so far
+              </label>
+              <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => set_paid_count(c => Math.max(0, c - 1))}
+                  disabled={paid_count === 0}
+                  className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-lg font-semibold flex items-center justify-center disabled:opacity-30"
+                >
+                  −
+                </button>
+                <div className="flex-1 text-center">
+                  <span className="text-2xl font-bold text-gray-900 dark:text-white">{paid_count}</span>
+                  <span className="text-sm text-gray-400 dark:text-gray-500"> / {initial.installments.length}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => set_paid_count(c => Math.min(initial.installments.length, c + 1))}
+                  disabled={paid_count === initial.installments.length}
+                  className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-lg font-semibold flex items-center justify-center disabled:opacity-30"
+                >
+                  +
+                </button>
+              </div>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 text-center">
+                First {paid_count} installment{paid_count !== 1 ? 's' : ''} will be marked paid
+              </p>
+            </div>
+          )}
+
           {accounts.length > 0 && (
             <div>
               <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Debit account — optional</label>
               <select
                 value={account_id}
                 onChange={e => set_account_id(e.target.value)}
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="">None</option>
                 {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}

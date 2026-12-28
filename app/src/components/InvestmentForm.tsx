@@ -117,7 +117,7 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. HDFC Top 100"
               autoFocus
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -148,7 +148,7 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
                   value={monthly_amt}
                   onChange={e => set_monthly_amt(e.target.value)}
                   placeholder="e.g. 5000"
-                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
               <div>
@@ -159,7 +159,7 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
                   onChange={e => set_sip_day(e.target.value)}
                   min="1"
                   max="28"
-                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </div>
@@ -174,7 +174,7 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
                 value={invested}
                 onChange={e => set_invested(e.target.value)}
                 placeholder="e.g. 50000"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
@@ -185,7 +185,7 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
                 value={current_val}
                 onChange={e => set_current_val(e.target.value)}
                 placeholder="e.g. 56000"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
@@ -207,7 +207,7 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
               <select
                 value={account_id}
                 onChange={e => set_account_id(e.target.value)}
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="">None</option>
                 {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}

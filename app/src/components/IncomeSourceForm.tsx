@@ -96,7 +96,7 @@ export function IncomeSourceForm({ initial, onSave, onClose, onDelete }: IncomeS
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. Salary, Freelance"
               autoFocus
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -131,7 +131,7 @@ export function IncomeSourceForm({ initial, onSave, onClose, onDelete }: IncomeS
                 value={expected_amount}
                 onChange={e => set_expected_amount(e.target.value)}
                 placeholder="e.g. 50000"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           )}
@@ -144,7 +144,7 @@ export function IncomeSourceForm({ initial, onSave, onClose, onDelete }: IncomeS
               onChange={e => set_debit_day(e.target.value)}
               min="1"
               max="28"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 

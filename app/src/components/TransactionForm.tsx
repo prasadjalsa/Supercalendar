@@ -135,7 +135,7 @@ export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }
               onChange={e => set_amount(e.target.value)}
               placeholder="0"
               autoFocus
-              className="w-full text-3xl font-bold border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
+              className="w-full text-3xl font-bold border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
             />
           </div>
 
@@ -230,7 +230,7 @@ export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }
               value={note}
               onChange={e => set_note(e.target.value)}
               placeholder="What was this for?"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
             />
           </div>
 

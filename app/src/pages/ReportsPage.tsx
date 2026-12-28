@@ -249,6 +249,7 @@ export function ReportsPage() {
   // 3. Monthly commitments breakdown
   const commitments = (() => {
     const loans_amt = active_loans.reduce((s, l) => {
+      if (l.tenureMonths === 0) return s + parseFloat(l.emiAmount)   // open-ended, always active
       const elapsed = Math.max(0, differenceInMonths(now, new Date(l.startDate)))
       return elapsed < l.tenureMonths ? s + parseFloat(l.emiAmount) : s
     }, 0)
@@ -607,6 +608,8 @@ export function ReportsPage() {
         const total_assets = liquid + fd_value + rd_value + inv_value
 
         const loan_liability = nw_loans.filter(l => !l.deletedAt).reduce((s, l) => {
+          if (l.pendingPrincipal != null) return s + parseFloat(l.pendingPrincipal)
+          if (l.tenureMonths === 0) return s + parseFloat(l.principal)
           let remaining: number
           if (l.lastEmiDateOverride) {
             remaining = Math.max(0, differenceInMonths(new Date(l.lastEmiDateOverride), now))
@@ -748,12 +751,18 @@ export function ReportsPage() {
 
                   <div className="space-y-3">
                     {active_loans.map(loan => {
-                      const elapsed  = Math.max(0, differenceInMonths(now, new Date(loan.startDate)))
-                      const total    = loan.tenureMonths
-                      const pct      = Math.min(100, Math.round(elapsed / total * 100))
-                      const paid_amt = elapsed * parseFloat(loan.emiAmount)
-                      const remaining_months = Math.max(0, total - elapsed)
-                      const remaining_amt    = remaining_months * parseFloat(loan.emiAmount)
+                      const pending = loan.pendingPrincipal != null ? parseFloat(loan.pendingPrincipal) : null
+                      const principal_val = parseFloat(loan.principal)
+                      const use_pending = pending !== null
+                      const pct = use_pending && principal_val > 0
+                        ? Math.min(100, Math.round((1 - pending / principal_val) * 100))
+                        : loan.tenureMonths > 0
+                          ? Math.min(100, Math.round(Math.max(0, differenceInMonths(now, new Date(loan.startDate))) / loan.tenureMonths * 100))
+                          : 0
+                      const remaining_amt = use_pending ? pending : (() => {
+                        const remaining_months = Math.max(0, loan.tenureMonths - Math.max(0, differenceInMonths(now, new Date(loan.startDate))))
+                        return remaining_months * parseFloat(loan.emiAmount)
+                      })()
                       return (
                         <div key={loan.id} className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl px-4 py-3">
                           <div className="flex items-center justify-between mb-2">
@@ -769,8 +778,8 @@ export function ReportsPage() {
                             />
                           </div>
                           <div className="flex items-center justify-between text-xs text-gray-400 dark:text-gray-500">
-                            <span>Paid {fmt_currency(paid_amt, settings.currencySymbol)}</span>
-                            <span>{fmt_currency(remaining_amt, settings.currencySymbol)} left · {remaining_months} mo</span>
+                            <span>EMI {fmt_currency(parseFloat(loan.emiAmount), settings.currencySymbol)}/mo</span>
+                            <span>{fmt_currency(remaining_amt, settings.currencySymbol)} pending</span>
                           </div>
                         </div>
                       )

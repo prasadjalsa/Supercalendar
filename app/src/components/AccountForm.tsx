@@ -144,7 +144,7 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
               onChange={e => set_name(e.target.value)}
               placeholder={is_cc ? 'e.g. HDFC Regalia' : 'e.g. SBI Savings'}
               autoFocus
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -158,7 +158,7 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
               value={balance}
               onChange={e => set_balance(e.target.value)}
               placeholder="0"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {is_cc && (
               <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Total amount currently owed on this card.</p>
@@ -175,7 +175,7 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
                   value={credit_limit}
                   onChange={e => set_credit_limit(e.target.value)}
                   placeholder="e.g. 100000"
-                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -188,7 +188,7 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
                     onChange={e => set_statement_day(e.target.value)}
                     min="1"
                     max="28"
-                    className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
                 <div>
@@ -199,7 +199,7 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
                     onChange={e => set_due_day(e.target.value)}
                     min="1"
                     max="30"
-                    className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
               </div>
@@ -212,7 +212,7 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
                   value={interest_rate}
                   onChange={e => set_interest_rate(e.target.value)}
                   placeholder="e.g. 3.5"
-                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </>

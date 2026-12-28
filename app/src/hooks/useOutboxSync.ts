@@ -3,8 +3,6 @@ import { useAuth } from '../contexts/AuthContext'
 import { flush_outbox, pull_new_batches, listen_for_head_changes } from '../lib/sync'
 import { LS_LAST_SYNCED } from './useSyncStats'
 
-const SYNC_INTERVAL_MS = 10_000
-
 // Custom event dispatched on window whenever a pull applies remote changes.
 // Pages listen via useSyncRefresh() to reload their data automatically.
 export const SC_SYNC_EVENT = 'sc:synced'
@@ -15,7 +13,7 @@ export interface SyncStatus {
 }
 
 // Runs the outbox flush + pull cycle while the user is authenticated.
-// Triggers immediately on login, every 10 seconds, on visibility restore,
+// Triggers immediately on login, on visibility restore,
 // and whenever the head document signals a push from another device.
 export function useOutboxSync(): SyncStatus {
   const { uid, data_key } = useAuth()
@@ -55,8 +53,6 @@ export function useOutboxSync(): SyncStatus {
 
     void run()
 
-    const timer = setInterval(() => void run(), SYNC_INTERVAL_MS)
-
     function on_visibility() {
       if (document.visibilityState === 'visible') void run()
     }
@@ -66,7 +62,6 @@ export function useOutboxSync(): SyncStatus {
     const unsub = listen_for_head_changes(current_uid, () => void run())
 
     return () => {
-      clearInterval(timer)
       document.removeEventListener('visibilitychange', on_visibility)
       unsub()
     }

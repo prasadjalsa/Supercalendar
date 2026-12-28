@@ -120,9 +120,10 @@ export interface Loan extends BaseRecord {
   name: string
   lender: string
   principal: string
-  interestRate: string    // annual %, decimal string
+  pendingPrincipal?: string | null   // outstanding balance — manually updated
+  interestRate: string    // kept for backward compat; not shown in simplified form
   rateType: 'fixed' | 'floating'
-  tenureMonths: number
+  tenureMonths: number    // 0 = open-ended (no end cap in forecast)
   emiAmount: string
   emiDay: number          // 1–28
   startDate: string
@@ -130,7 +131,7 @@ export interface Loan extends BaseRecord {
   prepayments: LoanPrepayment[]
   rateChanges: LoanRateChange[]
   emiHolidays: LoanEmiHoliday[]
-  lastEmiDateOverride?: string | null  // override the computed last EMI date (yyyy-MM-dd)
+  lastEmiDateOverride?: string | null
   // remainingBalance and endDate are computed
 }
 
@@ -271,7 +272,7 @@ export interface BillMonthStatus {
   paidDate: string | null
 }
 
-export type BillCycle = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom'
+export type BillCycle = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom' | 'one_time'
 
 export interface Bill extends BaseRecord {
   name: string

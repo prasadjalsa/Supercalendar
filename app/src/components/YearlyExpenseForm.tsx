@@ -101,7 +101,7 @@ export function YearlyExpenseForm({ initial, onSave, onClose, onDelete }: Yearly
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. Car insurance renewal"
               autoFocus
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -115,7 +115,7 @@ export function YearlyExpenseForm({ initial, onSave, onClose, onDelete }: Yearly
               value={amount}
               onChange={e => set_amount(e.target.value)}
               placeholder="e.g. 8000"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {monthly_set_aside && (
               <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
@@ -130,7 +130,7 @@ export function YearlyExpenseForm({ initial, onSave, onClose, onDelete }: Yearly
               <select
                 value={due_month}
                 onChange={e => set_due_month(Number(e.target.value))}
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 {MONTH_NAMES.map((m, i) => (
                   <option key={i + 1} value={i + 1}>{m}</option>
@@ -145,7 +145,7 @@ export function YearlyExpenseForm({ initial, onSave, onClose, onDelete }: Yearly
                 onChange={e => set_due_day(e.target.value)}
                 min="1"
                 max="28"
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
@@ -158,7 +158,7 @@ export function YearlyExpenseForm({ initial, onSave, onClose, onDelete }: Yearly
               <select
                 value={account_id}
                 onChange={e => set_account_id(e.target.value)}
-                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="">None</option>
                 {accounts.filter(a => !a.deletedAt).map(a => (

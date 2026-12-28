@@ -35,7 +35,9 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
     const amt = parseFloat(amount)
     if (!amt || amt <= 0) { set_error('Enter a valid amount.'); return }
 
-    if (cycle === 'custom') {
+    if (cycle === 'one_time') {
+      if (!custom_start_date) { set_error('Due date is required for a one-time bill.'); return }
+    } else if (cycle === 'custom') {
       const days = parseInt(custom_days)
       if (!days || days < 1) { set_error('Repeat interval must be at least 1 day.'); return }
       if (!custom_start_date) { set_error('Start date is required for custom cycle.'); return }
@@ -55,11 +57,11 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
         name:             name.trim(),
         amount:           String(amt),
         isEstimated:      is_estimated,
-        dueDay:           cycle === 'custom' ? null : parseInt(due_day),
-        dueMonth:         cycle === 'monthly' || cycle === 'custom' ? null : due_month,
+        dueDay:           (cycle === 'custom' || cycle === 'one_time') ? null : parseInt(due_day),
+        dueMonth:         (cycle === 'monthly' || cycle === 'custom' || cycle === 'one_time') ? null : due_month,
         cycle,
         customDays:       cycle === 'custom' ? parseInt(custom_days) : null,
-        customStartDate:  cycle === 'custom' ? custom_start_date : null,
+        customStartDate:  (cycle === 'custom' || cycle === 'one_time') ? custom_start_date : null,
         rruleString:      null,
         accountId:        initial?.accountId ?? '',
         autoDebit:        auto_debit,
@@ -84,7 +86,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
 
   const cycle_labels: Record<BillCycle, string> = {
     monthly: 'Monthly', quarterly: 'Quarterly', half_yearly: 'Half-yearly',
-    yearly: 'Yearly', custom: 'Custom',
+    yearly: 'Yearly', custom: 'Custom', one_time: 'One-time',
   }
 
   return (
@@ -114,7 +116,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. Electricity"
               autoFocus
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -128,7 +130,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
               value={amount}
               onChange={e => set_amount(e.target.value)}
               placeholder="e.g. 2000"
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -137,7 +139,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
             <select
               value={cycle}
               onChange={e => set_cycle(e.target.value as BillCycle)}
-              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               {(Object.keys(cycle_labels) as BillCycle[]).map(c => (
                 <option key={c} value={c}>{cycle_labels[c]}</option>
@@ -145,7 +147,17 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
             </select>
           </div>
 
-          {cycle === 'custom' ? (
+          {cycle === 'one_time' ? (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Due date</label>
+              <input
+                type="date"
+                value={custom_start_date}
+                onChange={e => set_custom_start_date(e.target.value)}
+                className="w-full text-base bg-white text-gray-900 border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          ) : cycle === 'custom' ? (
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Repeat every (days)</label>
@@ -154,7 +166,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
                   value={custom_days}
                   onChange={e => set_custom_days(e.target.value)}
                   min="1"
-                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
               <div>
@@ -163,7 +175,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
                   type="date"
                   value={custom_start_date}
                   onChange={e => set_custom_start_date(e.target.value)}
-                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </div>
@@ -175,7 +187,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
                   <select
                     value={due_month}
                     onChange={e => set_due_month(Number(e.target.value))}
-                    className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => (
                       <option key={i + 1} value={i + 1}>{m}</option>
@@ -191,7 +203,7 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
                   onChange={e => set_due_day(e.target.value)}
                   min="1"
                   max="28"
-                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 bg-white text-gray-900 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </div>

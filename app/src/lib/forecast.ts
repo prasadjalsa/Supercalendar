@@ -88,11 +88,15 @@ export function compute_financial_dates(
   for (const loan of loans) {
     if (loan.deletedAt) continue
     const start = new Date(loan.startDate)
-    // Compute end month using UTC year/month to avoid local-TZ off-by-one
-    let ey = start.getUTCFullYear(), em = start.getUTCMonth() + loan.tenureMonths
-    while (em > 11) { em -= 12; ey++ }
-    const end_date = loan.lastEmiDateOverride ?? clamp_to_month(ey, em, loan.emiDay)
-    // Iterate by integer month — no Date arithmetic in the loop body
+    // tenureMonths === 0 means open-ended — show EMIs for the full range
+    let end_date: string
+    if (loan.tenureMonths > 0) {
+      let ey = start.getUTCFullYear(), em = start.getUTCMonth() + loan.tenureMonths
+      while (em > 11) { em -= 12; ey++ }
+      end_date = loan.lastEmiDateOverride ?? clamp_to_month(ey, em, loan.emiDay)
+    } else {
+      end_date = range_end
+    }
     let y = start.getUTCFullYear(), m = start.getUTCMonth() + 1
     if (m > 11) { m = 0; y++ }
     while (clamp_to_month(y, m, loan.emiDay) <= end_date) {
@@ -180,6 +184,18 @@ export function compute_financial_dates(
   // Bill due dates
   for (const bill of bills) {
     if (bill.deletedAt) continue
+    // One-time bill: single occurrence on customStartDate
+    if (bill.cycle === 'one_time') {
+      if (!bill.customStartDate) continue
+      const date = bill.customStartDate
+      if (date >= range_start && date <= range_end) {
+        const year_month = date.slice(0, 7)
+        const bill_status = bill.monthlyStatus?.find(s => s.yearMonth === year_month)
+        const status: FinancialDateStatus = bill_status?.paid ? 'paid' : 'expected'
+        add(date, 'bill_due', bill.id, bill.amount, `${bill.name} due`, bill.accountId, status)
+      }
+      continue
+    }
     // Custom cycle uses a full start date + day interval instead of dueDay
     if (bill.cycle === 'custom') {
       if (!bill.customStartDate || !bill.customDays || bill.customDays <= 0) continue
@@ -375,10 +391,15 @@ export function compute_forecast(
   for (const loan of loans) {
     if (loan.deletedAt) continue
     const start = new Date(loan.startDate)
-    let ey = start.getUTCFullYear(), em = start.getUTCMonth() + loan.tenureMonths
-    while (em > 11) { em -= 12; ey++ }
-    const loan_end = loan.lastEmiDateOverride ?? clamp_to_month(ey, em, loan.emiDay)
-    if (loan_end < range_start) continue
+    let loan_end: string
+    if (loan.tenureMonths > 0) {
+      let ey = start.getUTCFullYear(), em = start.getUTCMonth() + loan.tenureMonths
+      while (em > 11) { em -= 12; ey++ }
+      loan_end = loan.lastEmiDateOverride ?? clamp_to_month(ey, em, loan.emiDay)
+      if (loan_end < range_start) continue
+    } else {
+      loan_end = range_end
+    }
     let y = start.getUTCFullYear(), m = start.getUTCMonth() + 1
     if (m > 11) { m = 0; y++ }
     while (clamp_to_month(y, m, loan.emiDay) <= range_end) {
@@ -444,6 +465,19 @@ export function compute_forecast(
   // Bill outflows — skip months already marked paid
   for (const bill of bills) {
     if (bill.deletedAt) continue
+
+    if (bill.cycle === 'one_time') {
+      if (!bill.customStartDate) continue
+      const date = bill.customStartDate
+      if (date >= range_start && date <= range_end) {
+        const ym = date.slice(0, 7)
+        const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
+        if (!is_paid) {
+          add_item(date, bill.id, bill.accountId ?? '', `-${bill.amount}`, bill.name, 'fixed')
+        }
+      }
+      continue
+    }
 
     if (bill.cycle === 'custom') {
       if (!bill.customStartDate || !bill.customDays || bill.customDays <= 0) continue
