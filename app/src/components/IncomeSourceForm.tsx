@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { newRecord } from '../lib/db'
 import { save_income_source } from '../lib/money'
+import { useSettings } from '../hooks/useSettings'
 import type { IncomeSource } from '../lib/types'
 
 interface IncomeSourceFormProps {
@@ -12,6 +13,7 @@ interface IncomeSourceFormProps {
 
 export function IncomeSourceForm({ initial, onSave, onClose, onDelete }: IncomeSourceFormProps) {
   const is_edit = !!initial
+  const settings = useSettings()
 
   const [name,            set_name]           = useState(initial?.name ?? '')
   const [src_type,        set_src_type]       = useState<'fixed' | 'variable'>(initial?.type ?? 'fixed')
@@ -68,10 +70,10 @@ export function IncomeSourceForm({ initial, onSave, onClose, onDelete }: IncomeS
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
-        <h2 className="text-base font-semibold text-gray-900">
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-gray-900">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <button onClick={onClose} className="text-sm text-gray-500 dark:text-gray-400 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
           {is_edit ? 'Edit income source' : 'New income source'}
         </h2>
         <button
@@ -87,33 +89,33 @@ export function IncomeSourceForm({ initial, onSave, onClose, onDelete }: IncomeS
         <div className="p-4 space-y-5">
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Name</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Name</label>
             <input
               type="text"
               value={name}
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. Salary, Freelance"
               autoFocus
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Type</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Type</label>
             <div className="flex gap-2">
               {(['fixed', 'variable'] as const).map(t => (
                 <button
                   key={t}
                   onClick={() => set_src_type(t)}
                   className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${
-                    src_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                    src_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {t === 'fixed' ? 'Fixed' : 'Variable'}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-gray-400 mt-1.5">
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1.5">
               {src_type === 'fixed'
                 ? 'Forecast uses the expected amount every month.'
                 : 'Forecast uses the minimum of your last 6 months of actual income.'}
@@ -122,27 +124,27 @@ export function IncomeSourceForm({ initial, onSave, onClose, onDelete }: IncomeS
 
           {src_type === 'fixed' && (
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Expected monthly amount (₹)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Expected monthly amount ({settings.currencySymbol})</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={expected_amount}
                 onChange={e => set_expected_amount(e.target.value)}
                 placeholder="e.g. 50000"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Day of month credited (1–28)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Day of month credited (1–28)</label>
             <input
               type="number"
               value={debit_day}
               onChange={e => set_debit_day(e.target.value)}
               min="1"
               max="28"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 

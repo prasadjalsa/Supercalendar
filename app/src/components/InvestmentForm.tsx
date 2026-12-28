@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { newRecord } from '../lib/db'
 import { save_investment } from '../lib/money'
+import { useSettings } from '../hooks/useSettings'
 import type { Investment, InvestmentType } from '../lib/types'
 
 interface InvestmentFormProps {
@@ -19,6 +20,7 @@ const TYPE_LABELS: Record<InvestmentType, string> = {
 
 export function InvestmentForm({ initial, onSave, onClose, onDelete }: InvestmentFormProps) {
   const is_edit = !!initial
+  const settings = useSettings()
 
   const [name,         set_name]         = useState(initial?.name ?? '')
   const [inv_type,     set_inv_type]     = useState<InvestmentType>(initial?.type ?? 'mutual_fund')
@@ -83,10 +85,10 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
-        <h2 className="text-base font-semibold text-gray-900">
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-gray-900">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <button onClick={onClose} className="text-sm text-gray-500 dark:text-gray-400 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
           {is_edit ? 'Edit investment' : 'New investment'}
         </h2>
         <button
@@ -102,26 +104,26 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
         <div className="p-4 space-y-5">
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Name</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Name</label>
             <input
               type="text"
               value={name}
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. HDFC Top 100"
               autoFocus
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Type</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Type</label>
             <div className="flex flex-wrap gap-2">
               {(Object.keys(TYPE_LABELS) as InvestmentType[]).map(t => (
                 <button
                   key={t}
                   onClick={() => set_inv_type(t)}
                   className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                    inv_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                    inv_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {TYPE_LABELS[t]}
@@ -133,25 +135,25 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
           {is_sip && (
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Monthly SIP (₹)</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Monthly SIP ({settings.currencySymbol})</label>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={monthly_amt}
                   onChange={e => set_monthly_amt(e.target.value)}
                   placeholder="e.g. 5000"
-                  className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Debit day (1–28)</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Debit day (1–28)</label>
                 <input
                   type="number"
                   value={sip_day}
                   onChange={e => set_sip_day(e.target.value)}
                   min="1"
                   max="28"
-                  className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </div>
@@ -159,36 +161,36 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Total invested (₹)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Total invested ({settings.currencySymbol})</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={invested}
                 onChange={e => set_invested(e.target.value)}
                 placeholder="e.g. 50000"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Current value (₹)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Current value ({settings.currencySymbol})</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={current_val}
                 onChange={e => set_current_val(e.target.value)}
                 placeholder="e.g. 56000"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
 
           {gain_pct !== null && (
-            <div className={`rounded-xl px-4 py-3 ${gain_pct >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
-              <p className={`text-sm font-semibold ${gain_pct >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+            <div className={`rounded-xl px-4 py-3 ${gain_pct >= 0 ? 'bg-green-50 dark:bg-green-900/30' : 'bg-red-50 dark:bg-red-900/30'}`}>
+              <p className={`text-sm font-semibold ${gain_pct >= 0 ? 'text-green-700 dark:text-green-200' : 'text-red-700 dark:text-red-200'}`}>
                 {gain_pct >= 0 ? '+' : ''}{gain_pct.toFixed(1)}% return
               </p>
-              <p className={`text-xs mt-0.5 ${gain_pct >= 0 ? 'text-green-500' : 'text-red-400'}`}>
-                {gain_pct >= 0 ? 'Gain' : 'Loss'} of ₹{Math.abs(parseFloat(current_val) - parseFloat(invested)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              <p className={`text-xs mt-0.5 ${gain_pct >= 0 ? 'text-green-500 dark:text-green-400' : 'text-red-400 dark:text-red-300'}`}>
+                {gain_pct >= 0 ? 'Gain' : 'Loss'} of {settings.currencySymbol}{Math.abs(parseFloat(current_val) - parseFloat(invested)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
               </p>
             </div>
           )}

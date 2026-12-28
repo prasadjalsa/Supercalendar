@@ -101,17 +101,17 @@ export function TaskForm({ initial, onSave, onClose, onDelete }: TaskFormProps) 
   ]
 
   const PRIORITIES: { key: 'low' | 'medium' | 'high'; label: string; color: string }[] = [
-    { key: 'low',    label: 'Low',    color: 'text-gray-600 bg-gray-100 border-gray-300' },
-    { key: 'medium', label: 'Medium', color: 'text-amber-700 bg-amber-50 border-amber-300' },
-    { key: 'high',   label: 'High',   color: 'text-green-700 bg-green-50 border-green-300' },
+    { key: 'low',    label: 'Low',    color: 'text-gray-600 bg-gray-100 dark:bg-gray-700 border-gray-300 dark:border-gray-500' },
+    { key: 'medium', label: 'Medium', color: 'text-amber-700 bg-amber-50 dark:bg-amber-900/30 border-amber-300 dark:border-amber-600' },
+    { key: 'high',   label: 'High',   color: 'text-green-700 bg-green-50 dark:bg-green-900/30 border-green-300 dark:border-green-600' },
   ]
 
   return (
-    <div className="fixed inset-0 bg-white z-50 flex flex-col">
+    <div className="fixed inset-0 bg-white dark:bg-gray-900 z-50 flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
-        <h2 className="text-base font-semibold text-gray-900">{initial ? 'Edit task' : 'New task'}</h2>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <button onClick={onClose} className="text-sm text-gray-500 dark:text-gray-400 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">{initial ? 'Edit task' : 'New task'}</h2>
         <button
           onClick={handle_save}
           disabled={saving || !title.trim()}
@@ -125,20 +125,20 @@ export function TaskForm({ initial, onSave, onClose, onDelete }: TaskFormProps) 
 
         {/* Title */}
         <div>
-          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Title</label>
+          <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Title</label>
           <input
             type="text"
             value={title}
             onChange={e => set_title(e.target.value)}
             placeholder="e.g. Morning yoga"
             autoFocus
-            className="mt-2 w-full text-base border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="mt-2 w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
         {/* Repeat preset */}
         <div>
-          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Repeat</label>
+          <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Repeat</label>
           <div className="mt-2 flex flex-wrap gap-2">
             {PRESETS.map(p => (
               <button
@@ -147,7 +147,7 @@ export function TaskForm({ initial, onSave, onClose, onDelete }: TaskFormProps) 
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors
                   ${preset === p.key
                     ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
+                    : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
               >
                 {p.label}
               </button>
@@ -164,7 +164,7 @@ export function TaskForm({ initial, onSave, onClose, onDelete }: TaskFormProps) 
                   className={`w-10 h-10 rounded-full text-sm font-medium border transition-colors
                     ${weekly_dow === i
                       ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
+                      : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
                 >
                   {name}
                 </button>
@@ -175,29 +175,29 @@ export function TaskForm({ initial, onSave, onClose, onDelete }: TaskFormProps) 
           {/* Monthly day picker */}
           {preset === 'monthly' && (
             <div className="mt-3">
-              <label className="text-xs text-gray-500">Day of month</label>
+              <label className="text-xs text-gray-500 dark:text-gray-400">Day of month</label>
               <input
                 type="number"
                 min={1}
                 max={28}
                 value={monthly_dom}
                 onChange={e => set_monthly_dom(Math.max(1, Math.min(28, parseInt(e.target.value) || 1)))}
-                className="mt-1 w-24 border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="mt-1 w-24 border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
-              <p className="text-xs text-gray-400 mt-1">Max 28 to work in all months.</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Max 28 to work in all months.</p>
             </div>
           )}
 
           {/* Custom rrule input */}
           {preset === 'custom' && (
             <div className="mt-3">
-              <label className="text-xs text-gray-500">RRule string</label>
+              <label className="text-xs text-gray-500 dark:text-gray-400">RRule string</label>
               <input
                 type="text"
                 value={custom_rrule}
                 onChange={e => set_custom_rrule(e.target.value)}
                 placeholder="e.g. FREQ=WEEKLY;INTERVAL=2;BYDAY=MO"
-                className="mt-1 w-full border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="mt-1 w-full border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           )}
@@ -205,26 +205,26 @@ export function TaskForm({ initial, onSave, onClose, onDelete }: TaskFormProps) 
 
         {/* Time (optional push reminder) */}
         <div>
-          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Reminder time</label>
-          <p className="text-xs text-gray-400 mt-0.5">Leave blank for no reminder.</p>
+          <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Reminder time</label>
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Leave blank for no reminder.</p>
           <input
             type="time"
             value={time}
             onChange={e => set_time(e.target.value)}
-            className="mt-2 w-40 border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="mt-2 w-40 border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
         {/* Priority */}
         <div>
-          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Priority</label>
+          <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Priority</label>
           <div className="mt-2 flex gap-2">
             {PRIORITIES.map(p => (
               <button
                 key={p.key}
                 onClick={() => set_priority(p.key)}
                 className={`flex-1 py-2 rounded-xl text-sm font-semibold border transition-colors
-                  ${priority === p.key ? p.color : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'}`}
+                  ${priority === p.key ? p.color : 'bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
               >
                 {p.label}
               </button>
@@ -235,15 +235,15 @@ export function TaskForm({ initial, onSave, onClose, onDelete }: TaskFormProps) 
         {/* Active toggle */}
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium text-gray-900">Active</p>
-            <p className="text-xs text-gray-400 mt-0.5">Inactive tasks won't appear in Today.</p>
+            <p className="text-sm font-medium text-gray-900 dark:text-white">Active</p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Inactive tasks won't appear in Today.</p>
           </div>
           <button
             role="switch"
             aria-checked={active}
             onClick={() => set_active(!active)}
             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors
-              ${active ? 'bg-indigo-600' : 'bg-gray-200'}`}
+              ${active ? 'bg-indigo-600' : 'bg-gray-200 dark:bg-gray-600'}`}
           >
             <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform
               ${active ? 'translate-x-6' : 'translate-x-1'}`}
@@ -256,7 +256,7 @@ export function TaskForm({ initial, onSave, onClose, onDelete }: TaskFormProps) 
           <div className="pt-2">
             {confirm_delete ? (
               <div className="flex items-center gap-3">
-                <span className="text-sm text-gray-600">Delete this task?</span>
+                <span className="text-sm text-gray-600 dark:text-gray-300">Delete this task?</span>
                 <button
                   onClick={handle_delete}
                   disabled={deleting}
@@ -264,7 +264,7 @@ export function TaskForm({ initial, onSave, onClose, onDelete }: TaskFormProps) 
                 >
                   {deleting ? 'Deleting…' : 'Delete'}
                 </button>
-                <button onClick={() => set_confirm_delete(false)} className="text-sm text-gray-400">Cancel</button>
+                <button onClick={() => set_confirm_delete(false)} className="text-sm text-gray-400 dark:text-gray-500">Cancel</button>
               </div>
             ) : (
               <button

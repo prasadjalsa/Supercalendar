@@ -110,16 +110,16 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
 
   return (
     /* Full-screen overlay */
-    <div className="fixed inset-0 z-50 flex flex-col bg-white">
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-gray-900">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
         <button
           onClick={onClose}
-          className="text-sm text-gray-500 font-medium"
+          className="text-sm text-gray-500 dark:text-gray-400 font-medium"
         >
           Cancel
         </button>
-        <h2 className="text-base font-semibold text-gray-900">
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
           {initial ? 'Edit event' : 'New event'}
         </h2>
         <button
@@ -137,32 +137,32 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
 
           {/* Title */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Title</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Title</label>
             <input
               type="text"
               value={title}
               onChange={e => { set_title(e.target.value); if (e.target.value.trim()) set_title_error('') }}
               placeholder="Event title"
               autoFocus
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {title_error && <p className="text-xs text-red-500 mt-1">{title_error}</p>}
           </div>
 
           {/* Date */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Date</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Date</label>
             <input
               type="date"
               value={date_val}
               onChange={e => set_date_val(e.target.value)}
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           {/* Type */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Type</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Type</label>
             <div className="flex gap-2 flex-wrap">
               {(Object.entries(TYPE_LABELS) as [EventType, string][]).map(([t, label]) => (
                 <button
@@ -171,7 +171,7 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
                   className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
                     ev_type === t
                       ? 'text-white'
-                      : 'bg-gray-100 text-gray-600'
+                      : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                   style={ev_type === t ? { backgroundColor: EVENT_COLORS[t] } : undefined}
                 >
@@ -183,7 +183,7 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
 
           {/* Repeat */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Repeat</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Repeat</label>
             <div className="flex gap-2">
               {(['none', 'yearly'] as const).map(r => (
                 <button
@@ -192,7 +192,7 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
                   className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
                     repeat === r
                       ? 'bg-indigo-100 text-indigo-700'
-                      : 'bg-gray-100 text-gray-600'
+                      : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {r === 'none' ? 'Once' : 'Every year'}
@@ -204,7 +204,7 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
           {/* Start year — only for birthdays / anniversaries with yearly repeat */}
           {show_start_year && (
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
                 {ev_type === 'birthday' ? 'Birth year (for age display)' : 'Year it started (for anniversary count)'}
               </label>
               <input
@@ -214,14 +214,14 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
                 placeholder={ev_type === 'birthday' ? '1990' : '2015'}
                 min="1900"
                 max={new Date().getFullYear()}
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           )}
 
           {/* Reminders */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Reminders</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Reminders</label>
             <div className="flex gap-2 flex-wrap">
               {preset_offsets.map(({ label, minutes }) => (
                 <button
@@ -230,7 +230,7 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
                   className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
                     offsets.includes(minutes)
                       ? 'bg-indigo-100 text-indigo-700'
-                      : 'bg-gray-100 text-gray-600'
+                      : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {label}
@@ -238,32 +238,32 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
               ))}
             </div>
             {offsets.length === 0 && (
-              <p className="text-xs text-gray-400 mt-1">No reminders set.</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">No reminders set.</p>
             )}
           </div>
 
           {/* Notes */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Notes</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Notes</label>
             <textarea
               value={notes}
               onChange={e => set_notes(e.target.value)}
               placeholder="Any notes…"
               rows={3}
-              className="w-full text-sm border border-gray-200 rounded-xl px-4 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-sm border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           {/* Gift notes — birthday only */}
           {show_gift_notes && (
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Gift ideas</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Gift ideas</label>
               <textarea
                 value={gift_notes}
                 onChange={e => set_gift_notes(e.target.value)}
                 placeholder="Gift ideas, preferences…"
                 rows={2}
-                className="w-full text-sm border border-gray-200 rounded-xl px-4 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-sm border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           )}
@@ -274,7 +274,7 @@ export function EventForm({ initial, initial_date, onSave, onClose }: EventFormP
               className="w-3 h-3 rounded-full flex-shrink-0"
               style={{ backgroundColor: dot_color }}
             />
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-gray-400 dark:text-gray-500">
               Shown as {TYPE_LABELS[ev_type].toLowerCase()} on the calendar
             </span>
           </div>

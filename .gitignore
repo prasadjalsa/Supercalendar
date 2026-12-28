@@ -25,3 +25,7 @@ firestore-debug.log
 # Test output
 coverage/
 app/coverage/
+
+
+# Local markdown files
+*.md

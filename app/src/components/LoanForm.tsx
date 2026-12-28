@@ -4,6 +4,7 @@ import Decimal from 'decimal.js'
 import { newRecord } from '../lib/db'
 import { save_loan } from '../lib/money'
 import { loan_emi } from '../lib/finance'
+import { useSettings } from '../hooks/useSettings'
 import type { Loan } from '../lib/types'
 
 interface LoanFormProps {
@@ -16,6 +17,7 @@ interface LoanFormProps {
 export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) {
   const today_str = format(new Date(), 'yyyy-MM-dd')
   const is_edit = !!initial
+  const settings = useSettings()
 
   const [name,         set_name]         = useState(initial?.name ?? '')
   const [lender,       set_lender]       = useState(initial?.lender ?? '')
@@ -116,10 +118,10 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
-        <h2 className="text-base font-semibold text-gray-900">
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-gray-900">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <button onClick={onClose} className="text-sm text-gray-500 dark:text-gray-400 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
           {is_edit ? 'Edit loan' : 'New loan'}
         </h2>
         <button
@@ -135,61 +137,61 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
         <div className="p-4 space-y-5">
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Loan name</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Loan name</label>
             <input
               type="text"
               value={name}
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. Home loan"
               autoFocus
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Lender</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Lender</label>
             <input
               type="text"
               value={lender}
               onChange={e => set_lender(e.target.value)}
               placeholder="e.g. SBI"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Principal (₹)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Principal ({settings.currencySymbol})</label>
             <input
               type="text"
               inputMode="decimal"
               value={principal}
               onChange={e => set_principal(e.target.value)}
               placeholder="e.g. 5000000"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Annual interest rate (%)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Annual interest rate (%)</label>
             <input
               type="text"
               inputMode="decimal"
               value={rate}
               onChange={e => set_rate(e.target.value)}
               placeholder="e.g. 8.5"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Rate type</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Rate type</label>
             <div className="flex gap-2">
               {(['fixed', 'floating'] as const).map(t => (
                 <button
                   key={t}
                   onClick={() => set_rate_type(t)}
                   className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                    rate_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                    rate_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {t === 'fixed' ? 'Fixed' : 'Floating'}
@@ -200,54 +202,54 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Tenure (months)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Tenure (months)</label>
               <input
                 type="number"
                 value={tenure}
                 onChange={e => set_tenure(e.target.value)}
                 min="1"
                 placeholder="e.g. 240"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">EMI day (1–28)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">EMI day (1–28)</label>
               <input
                 type="number"
                 value={emi_day}
                 onChange={e => set_emi_day(e.target.value)}
                 min="1"
                 max="28"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Loan start date</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Loan start date</label>
             <input
               type="date"
               value={start_date}
               onChange={e => set_start_date(e.target.value)}
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Last EMI date (optional override)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Last EMI date (optional override)</label>
             <input
               type="date"
               value={last_emi_override}
               onChange={e => set_last_emi_override(e.target.value)}
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
-            <p className="text-xs text-gray-400 mt-1">Leave blank to compute from start date + tenure. Set this if the actual final EMI date differs.</p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Leave blank to compute from start date + tenure. Set this if the actual final EMI date differs.</p>
           </div>
 
           {preview_emi && (
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-medium text-gray-500">EMI amount</label>
+                <label className="text-xs font-medium text-gray-500 dark:text-gray-400">EMI amount</label>
                 <div className="flex gap-1">
                   {(['calculated', 'custom'] as const).map(m => (
                     <button
@@ -260,7 +262,7 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
                       className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                         emi_mode === m
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-gray-100 text-gray-600'
+                          : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                       }`}
                     >
                       {m === 'calculated' ? 'Calculated' : 'Custom'}
@@ -270,11 +272,11 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
               </div>
 
               {emi_mode === 'calculated' ? (
-                <div className="bg-indigo-50 rounded-xl px-4 py-3">
-                  <p className="text-lg font-semibold text-indigo-900">
-                    ₹{parseInt(preview_emi).toLocaleString('en-IN')} / month
+                <div className="bg-indigo-50 dark:bg-indigo-900/30 rounded-xl px-4 py-3">
+                  <p className="text-lg font-semibold text-indigo-900 dark:text-indigo-200">
+                    {`${settings.currencySymbol}${parseInt(preview_emi).toLocaleString('en-IN')}`} / month
                   </p>
-                  <p className="text-xs text-indigo-500 mt-0.5">From formula — tap Custom to override</p>
+                  <p className="text-xs text-indigo-500 dark:text-indigo-400 mt-0.5">From formula — tap Custom to override</p>
                 </div>
               ) : (
                 <div>
@@ -284,10 +286,10 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
                     value={custom_emi}
                     onChange={e => set_custom_emi(e.target.value)}
                     placeholder={preview_emi}
-                    className="w-full text-base border border-amber-300 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="w-full text-base border border-amber-300 dark:border-amber-600 dark:bg-gray-800 dark:text-white rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
-                  <p className="text-xs text-gray-400 mt-1">
-                    Formula gives ₹{parseInt(preview_emi).toLocaleString('en-IN')} — enter your actual EMI
+                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                    Formula gives {`${settings.currencySymbol}${parseInt(preview_emi).toLocaleString('en-IN')}`} — enter your actual EMI
                   </p>
                 </div>
               )}

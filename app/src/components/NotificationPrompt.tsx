@@ -14,11 +14,11 @@ export function NotificationPrompt() {
   }
 
   return (
-    <div className="mx-4 mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded-xl flex items-start gap-3">
+    <div className="mx-4 mt-3 p-3 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-700 rounded-xl flex items-start gap-3">
       <span className="text-xl mt-0.5">🔔</span>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-indigo-900">Enable reminders</p>
-        <p className="text-xs text-indigo-700 mt-0.5">Get notified for events, bills and financial dates.</p>
+        <p className="text-sm font-medium text-indigo-900 dark:text-indigo-200">Enable reminders</p>
+        <p className="text-xs text-indigo-700 dark:text-indigo-300 mt-0.5">Get notified for events, bills and financial dates.</p>
       </div>
       <div className="flex gap-2 shrink-0">
         <button
@@ -29,7 +29,7 @@ export function NotificationPrompt() {
         </button>
         <button
           onClick={() => setDismissed(true)}
-          className="text-xs text-gray-500"
+          className="text-xs text-gray-500 dark:text-gray-400"
         >
           Later
         </button>

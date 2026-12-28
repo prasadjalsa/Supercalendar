@@ -61,20 +61,20 @@ export function RecycleBinPage() {
     <div className="p-4">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <button onClick={() => navigate(-1)} className="p-1 -ml-1 text-gray-500">
+          <button onClick={() => navigate(-1)} className="p-1 -ml-1 text-gray-500 dark:text-gray-400">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path d="M15 18l-6-6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
           </button>
-          <h1 className="text-xl font-semibold text-gray-900">Recycle bin</h1>
+          <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Recycle bin</h1>
         </div>
 
         {rows.length > 0 && (
           confirm_clear ? (
             <span className="flex items-center gap-2">
-              <span className="text-xs text-gray-500">Delete all {rows.length} items?</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400">Delete all {rows.length} items?</span>
               <button onClick={handleClearAll} className="text-xs font-semibold text-red-600">Yes, clear</button>
-              <button onClick={() => set_confirm_clear(false)} className="text-xs text-gray-400">Cancel</button>
+              <button onClick={() => set_confirm_clear(false)} className="text-xs text-gray-400 dark:text-gray-500">Cancel</button>
             </span>
           ) : (
             <button
@@ -93,20 +93,20 @@ export function RecycleBinPage() {
         <ul className="space-y-2">
           {rows.map(row => (
             <li key={`${row._table}-${row.id}`}
-                className="bg-white rounded-xl border border-gray-100 p-3 flex items-center gap-3">
+                className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-3 flex items-center gap-3">
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-gray-800 truncate">{row.id}</p>
-                <p className="text-xs text-gray-400">{row._table} · deleted {row.deletedAt?.slice(0, 10)}</p>
+                <p className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{row.id}</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500">{row._table} · deleted {row.deletedAt?.slice(0, 10)}</p>
               </div>
               <button
                 onClick={() => handleRestore(row)}
-                className="text-xs font-medium text-indigo-600 px-2 py-1 rounded-lg hover:bg-indigo-50"
+                className="text-xs font-medium text-indigo-600 dark:text-indigo-400 px-2 py-1 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-900/30"
               >
                 Restore
               </button>
               <button
                 onClick={() => handleDelete(row)}
-                className="text-xs font-medium text-red-500 px-2 py-1 rounded-lg hover:bg-red-50"
+                className="text-xs font-medium text-red-500 px-2 py-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30"
               >
                 Delete
               </button>

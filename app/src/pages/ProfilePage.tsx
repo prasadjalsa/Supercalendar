@@ -32,6 +32,8 @@ import { BillForm } from '../components/BillForm'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import { useSyncStats } from '../hooks/useSyncStats'
 import { enqueue_all_local_data } from '../lib/outbox'
+import { fmt_currency } from '../lib/settings'
+import { useSettings } from '../hooks/useSettings'
 import type { InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD, IncomeSource, Investment, Bill } from '../lib/types'
 
 type FinOpenForm =
@@ -43,10 +45,6 @@ type FinOpenForm =
   | { kind: 'investment'; initial: Investment | null }
   | { kind: 'bill'; initial: Bill | null }
   | null
-
-function fmt_inr(n: number): string {
-  return `₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
-}
 
 function loan_remaining(loan: Loan): { balance: string; months_left: number } {
   const rows = loan_amortize(loan)
@@ -70,6 +68,7 @@ function time_ago(iso: string): string {
 }
 
 export function ProfilePage() {
+  const settings = useSettings()
   const { data_key, display_name, uid, set_display_name } = useAuth()
   const refresh_key = useSyncRefresh()
   const sync_stats  = useSyncStats()
@@ -115,6 +114,7 @@ export function ProfilePage() {
   const [fin_investments,    set_fin_investments]    = useState<Investment[]>([])
   const [fin_bills,          set_fin_bills]          = useState<Bill[]>([])
   const [fin_loading,        set_fin_loading]        = useState(true)
+  const [fin_error,          set_fin_error]          = useState<string | null>(null)
   const [fin_form,           set_fin_form]           = useState<FinOpenForm>(null)
   const [show_wizard,        set_show_wizard]        = useState(false)
 
@@ -139,6 +139,7 @@ export function ProfilePage() {
 
   async function load_finance() {
     set_fin_loading(true)
+    set_fin_error(null)
     try {
       const [acc, bal, ln, fd_list, rd_list, src_list, inv_list, bill_list] = await Promise.all([
         list_accounts(),
@@ -158,6 +159,8 @@ export function ProfilePage() {
       set_fin_income_sources(src_list)
       set_fin_investments(inv_list)
       set_fin_bills(bill_list)
+    } catch (e) {
+      set_fin_error(e instanceof Error ? e.message : 'Failed to load financial data.')
     } finally {
       set_fin_loading(false)
     }
@@ -445,11 +448,11 @@ export function ProfilePage() {
 
   return (
     <div className="p-4 space-y-4">
-      <h1 className="text-xl font-semibold text-gray-900">Profile</h1>
+      <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Profile</h1>
 
       <Section title="Account">
         {editing_name ? (
-          <div className="py-2 border-b border-gray-100">
+          <div className="py-2 border-b border-gray-100 dark:border-gray-700">
             {!shown_name && (
               <p className="text-xs text-amber-600 mb-1.5">Set your name so others can identify you.</p>
             )}
@@ -459,7 +462,7 @@ export function ProfilePage() {
               onChange={e => set_name_input(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handle_save_name()}
               placeholder="Your name"
-              className="w-full text-sm border border-gray-300 rounded-lg px-3 py-1.5 mb-1 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-sm border border-gray-300 dark:border-gray-500 rounded-lg px-3 py-1.5 mb-1 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-gray-100"
               autoFocus
             />
             {name_error && <p className="text-xs text-red-500 mb-1">{name_error}</p>}
@@ -472,23 +475,23 @@ export function ProfilePage() {
                 {name_saving ? 'Saving…' : 'Save'}
               </button>
               {shown_name && (
-                <button onClick={() => set_editing_name(false)} className="text-sm text-gray-400">
+                <button onClick={() => set_editing_name(false)} className="text-sm text-gray-400 dark:text-gray-500">
                   Cancel
                 </button>
               )}
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-2 py-2 border-b border-gray-100">
-            <p className="text-sm font-medium text-gray-800">{shown_name}</p>
+          <div className="flex items-center gap-2 py-2 border-b border-gray-100 dark:border-gray-700">
+            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{shown_name}</p>
             {!members_loading && is_admin && (
-              <span className="text-xs bg-indigo-100 text-indigo-700 font-medium px-1.5 py-0.5 rounded">
+              <span className="text-xs bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium px-1.5 py-0.5 rounded">
                 Admin
               </span>
             )}
             <button
               onClick={() => { set_name_input(shown_name ?? ''); set_editing_name(true) }}
-              className="ml-auto text-xs text-gray-400 hover:text-gray-600"
+              className="ml-auto text-xs text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300"
             >
               Edit
             </button>
@@ -506,30 +509,32 @@ export function ProfilePage() {
 
       <Section title="Members">
         {members_loading ? (
-          <p className="text-sm text-gray-400 py-2">Loading…</p>
+          <div className="py-3 flex justify-center">
+            <div className="w-5 h-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+          </div>
         ) : (
           <>
             {members && members.length > 0 && (
               <div className="mb-3 space-y-1">
                 {members.map(m => (
-                  <div key={m.uid} className="flex items-center justify-between py-1.5 border-b border-gray-50 last:border-0">
-                    <span className="text-sm text-gray-800 flex items-center gap-1.5">
+                  <div key={m.uid} className="flex items-center justify-between py-1.5 border-b border-gray-50 dark:border-gray-700 last:border-0">
+                    <span className="text-sm text-gray-800 dark:text-gray-100 flex items-center gap-1.5">
                       {m.name}
                       {m.uid === admin_uid && (
-                        <span className="text-xs bg-indigo-100 text-indigo-700 font-medium px-1.5 py-0.5 rounded">Admin</span>
+                        <span className="text-xs bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium px-1.5 py-0.5 rounded">Admin</span>
                       )}
                       {m.uid === uid && (
-                        <span className="text-xs text-gray-400">(you)</span>
+                        <span className="text-xs text-gray-400 dark:text-gray-500">(you)</span>
                       )}
                     </span>
                     <span className="flex items-center gap-3">
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-gray-400 dark:text-gray-500">
                         {new Date(m.joinedAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
                       </span>
                       {can_remove(m.uid) && (
                         removing_uid === m.uid ? (
                           <span className="flex items-center gap-2">
-                            <span className="text-xs text-gray-500">Remove?</span>
+                            <span className="text-xs text-gray-500 dark:text-gray-400">Remove?</span>
                             <button
                               onClick={() => handle_remove_member(m.uid)}
                               className="text-xs text-red-600 font-medium"
@@ -538,7 +543,7 @@ export function ProfilePage() {
                             </button>
                             <button
                               onClick={() => set_removing_uid(null)}
-                              className="text-xs text-gray-400"
+                              className="text-xs text-gray-400 dark:text-gray-500"
                             >
                               No
                             </button>
@@ -560,15 +565,15 @@ export function ProfilePage() {
 
             {invites && invites.filter(i => is_admin || i.createdBy === uid).length > 0 && (
               <div className="mb-3">
-                <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1.5">Invites</p>
+                <p className="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-1.5">Invites</p>
                 <div className="space-y-1">
                   {invites.filter(i => is_admin || i.createdBy === uid).map(inv => {
                     const expired = !inv.used && !!inv.expiresAt && new Date(inv.expiresAt) < now
                     return (
                       <div key={inv.code} className="flex items-center justify-between py-1">
-                        <span className="text-xs font-mono text-gray-500">{inv.code}</span>
+                        <span className="text-xs font-mono text-gray-500 dark:text-gray-400">{inv.code}</span>
                         <span className="flex items-center gap-2">
-                          <span className={`text-xs ${inv.used ? 'text-green-600' : expired ? 'text-gray-400' : 'text-amber-500'}`}>
+                          <span className={`text-xs ${inv.used ? 'text-green-600' : expired ? 'text-gray-400 dark:text-gray-500' : 'text-amber-500'}`}>
                             {inv.used
                               ? `Accepted${inv.usedByName ? ` by ${inv.usedByName}` : ''}`
                               : expired ? 'Expired' : 'Pending'}
@@ -597,9 +602,9 @@ export function ProfilePage() {
               {invite_loading ? 'Generating…' : 'Generate invite link'}
             </button>
             {invite_url && (
-              <div className="mt-2 bg-gray-50 rounded-lg p-3 space-y-2">
-                <p className="text-xs text-gray-500">Share this link — valid for 30 days:</p>
-                <p className="text-xs text-gray-700 break-all font-mono">{invite_url}</p>
+              <div className="mt-2 bg-gray-50 dark:bg-gray-800 rounded-lg p-3 space-y-2">
+                <p className="text-xs text-gray-500 dark:text-gray-400">Share this link — valid for 30 days:</p>
+                <p className="text-xs text-gray-700 dark:text-gray-200 break-all font-mono">{invite_url}</p>
                 <button onClick={handle_share_invite} className="text-sm font-medium text-indigo-600">
                   {invite_copied ? 'Copied!' : ((navigator as unknown as { share?: unknown }).share ? 'Share' : 'Copy link')}
                 </button>
@@ -611,8 +616,8 @@ export function ProfilePage() {
 
       <Section title="Finance profile">
         {/* Setup wizard shortcut */}
-        <div className="flex items-center justify-between py-2 border-b border-gray-100">
-          <p className="text-sm text-gray-600">First time? Walk through the setup wizard.</p>
+        <div className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700">
+          <p className="text-sm text-gray-600 dark:text-gray-300">First time? Walk through the setup wizard.</p>
           <button
             onClick={() => set_show_wizard(true)}
             className="text-sm font-medium text-indigo-600 ml-3"
@@ -621,8 +626,17 @@ export function ProfilePage() {
           </button>
         </div>
 
+        {fin_error && (
+          <div className="mb-2 p-3 bg-red-50 dark:bg-red-900/30 rounded-xl flex items-center justify-between gap-3">
+            <p className="text-xs text-red-600 dark:text-red-400">{fin_error}</p>
+            <button onClick={() => void load_finance()} className="text-xs text-red-600 dark:text-red-400 font-medium underline shrink-0">Retry</button>
+          </div>
+        )}
+
         {fin_loading ? (
-          <p className="text-sm text-gray-400 py-3">Loading…</p>
+          <div className="py-3 flex justify-center">
+            <div className="w-5 h-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+          </div>
         ) : (
           <>
             {/* Accounts */}
@@ -632,31 +646,31 @@ export function ProfilePage() {
               add_label="Add account"
             >
               {fin_accounts.length === 0 ? (
-                <p className="text-xs text-gray-400 py-1">No accounts added.</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No accounts added.</p>
               ) : fin_accounts.map(a => {
                 const bal = fin_balances[a.id] ?? 0
                 const is_cc = a.type === 'credit_card'
                 const cc = a as CreditCard
                 return (
-                  <div key={a.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                  <div key={a.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
                     <div>
-                      <p className="text-sm font-medium text-gray-800">{a.name}</p>
-                      <p className="text-xs text-gray-400">{is_cc ? 'Credit card' : a.type}</p>
+                      <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{a.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">{is_cc ? 'Credit card' : a.type}</p>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
                         {is_cc ? (
                           <>
-                            <p className={`text-sm font-semibold ${bal > 0 ? 'text-orange-600' : 'text-gray-500'}`}>
-                              {bal > 0 ? `${fmt_inr(bal)} owed` : 'No outstanding'}
+                            <p className={`text-sm font-semibold ${bal > 0 ? 'text-orange-600' : 'text-gray-500 dark:text-gray-400'}`}>
+                              {bal > 0 ? `${fmt_currency(bal, settings.currencySymbol)} owed` : 'No outstanding'}
                             </p>
                             {cc.creditLimit && (
-                              <p className="text-xs text-gray-400">Limit {fmt_inr(parseFloat(cc.creditLimit))}</p>
+                              <p className="text-xs text-gray-400 dark:text-gray-500">Limit {fmt_currency(parseFloat(cc.creditLimit), settings.currencySymbol)}</p>
                             )}
                           </>
                         ) : (
                           <p className={`text-sm font-semibold ${bal >= 0 ? 'text-green-700' : 'text-red-600'}`}>
-                            {fmt_inr(bal)}
+                            {fmt_currency(bal, settings.currencySymbol)}
                           </p>
                         )}
                       </div>
@@ -679,19 +693,19 @@ export function ProfilePage() {
               add_label="Add loan"
             >
               {fin_loans.length === 0 ? (
-                <p className="text-xs text-gray-400 py-1">No loans added.</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No loans added.</p>
               ) : fin_loans.map(l => {
                 const { balance, months_left } = loan_remaining(l)
                 return (
-                  <div key={l.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                  <div key={l.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
                     <div>
-                      <p className="text-sm font-medium text-gray-800">{l.name}</p>
-                      <p className="text-xs text-gray-400">{l.lender} · {months_left}m left</p>
+                      <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{l.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">{l.lender} · {months_left}m left</p>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(balance))}</p>
-                        <p className="text-xs text-gray-400">EMI {fmt_inr(parseFloat(l.emiAmount))}/mo</p>
+                        <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(parseFloat(balance), settings.currencySymbol)}</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500">EMI {fmt_currency(parseFloat(l.emiAmount), settings.currencySymbol)}/mo</p>
                       </div>
                       <button
                         onClick={() => set_fin_form({ kind: 'loan', initial: l })}
@@ -712,20 +726,20 @@ export function ProfilePage() {
               add_label="Add FD"
             >
               {fin_fds.length === 0 ? (
-                <p className="text-xs text-gray-400 py-1">No FDs added.</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No FDs added.</p>
               ) : fin_fds.map(f => {
                 const mat_date = fd_maturity_date(f)
                 const net = fd_net_maturity(f)
                 return (
-                  <div key={f.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                  <div key={f.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
                     <div>
-                      <p className="text-sm font-medium text-gray-800">{f.name}</p>
-                      <p className="text-xs text-gray-400">{f.bank} · matures {format(new Date(mat_date + 'T12:00:00'), 'd MMM yyyy')}</p>
+                      <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{f.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">{f.bank} · matures {format(new Date(mat_date + 'T12:00:00'), 'd MMM yyyy')}</p>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(net.toFixed(0)))}</p>
-                        <p className="text-xs text-gray-400">Principal {fmt_inr(parseFloat(f.principal))}</p>
+                        <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(parseFloat(net.toFixed(0)), settings.currencySymbol)}</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500">Principal {fmt_currency(parseFloat(f.principal), settings.currencySymbol)}</p>
                       </div>
                       <button
                         onClick={() => set_fin_form({ kind: 'fd', initial: f })}
@@ -746,21 +760,21 @@ export function ProfilePage() {
               add_label="Add RD"
             >
               {fin_rds.length === 0 ? (
-                <p className="text-xs text-gray-400 py-1">No RDs added.</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No RDs added.</p>
               ) : fin_rds.map(r => {
                 const mat_date = rd_maturity_date(r)
                 const net = rd_net_maturity(r)
                 const paid_count = r.installments.filter(i => i.status === 'paid').length
                 return (
-                  <div key={r.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                  <div key={r.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
                     <div>
-                      <p className="text-sm font-medium text-gray-800">{r.name}</p>
-                      <p className="text-xs text-gray-400">{r.bank} · {paid_count}/{r.tenureMonths} paid · matures {format(new Date(mat_date + 'T12:00:00'), 'd MMM yyyy')}</p>
+                      <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{r.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">{r.bank} · {paid_count}/{r.tenureMonths} paid · matures {format(new Date(mat_date + 'T12:00:00'), 'd MMM yyyy')}</p>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(net.toFixed(0)))}</p>
-                        <p className="text-xs text-gray-400">{fmt_inr(parseFloat(r.monthlyInstallment))}/mo</p>
+                        <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(parseFloat(net.toFixed(0)), settings.currencySymbol)}</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500">{fmt_currency(parseFloat(r.monthlyInstallment), settings.currencySymbol)}/mo</p>
                       </div>
                       <button
                         onClick={() => set_fin_form({ kind: 'rd', initial: r })}
@@ -781,19 +795,19 @@ export function ProfilePage() {
               add_label="Add source"
             >
               {fin_income_sources.length === 0 ? (
-                <p className="text-xs text-gray-400 py-1">No income sources added.</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No income sources added.</p>
               ) : fin_income_sources.map(src => {
                 const day_match = src.rruleString.match(/BYMONTHDAY=(\d+)/)
                 const day = day_match ? day_match[1] : '?'
                 return (
-                  <div key={src.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                  <div key={src.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
                     <div>
-                      <p className="text-sm font-medium text-gray-800">{src.name}</p>
-                      <p className="text-xs text-gray-400 capitalize">{src.type} · day {day} of month</p>
+                      <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{src.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500 capitalize">{src.type} · day {day} of month</p>
                     </div>
                     <div className="flex items-center gap-3">
                       {src.type === 'fixed' && (
-                        <p className="text-sm font-semibold text-green-700">{fmt_inr(parseFloat(src.expectedAmount))}</p>
+                        <p className="text-sm font-semibold text-green-700">{fmt_currency(parseFloat(src.expectedAmount), settings.currencySymbol)}</p>
                       )}
                       <button
                         onClick={() => set_fin_form({ kind: 'income_source', initial: src })}
@@ -814,7 +828,7 @@ export function ProfilePage() {
               add_label="Add investment"
             >
               {fin_investments.length === 0 ? (
-                <p className="text-xs text-gray-400 py-1">No investments added.</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No investments added.</p>
               ) : fin_investments.map(inv => {
                 const inv_amt = parseFloat(inv.invested)
                 const cur_amt = parseFloat(inv.currentValue)
@@ -823,17 +837,17 @@ export function ProfilePage() {
                   sip: 'SIP', mutual_fund: 'MF', stock: 'Stock', other: 'Other',
                 }
                 return (
-                  <div key={inv.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                  <div key={inv.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
                     <div>
-                      <p className="text-sm font-medium text-gray-800">{inv.name}</p>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{inv.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">
                         {type_labels[inv.type] ?? inv.type}
-                        {inv.monthlyAmount ? ` · ₹${parseFloat(inv.monthlyAmount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}/mo` : ''}
+                        {inv.monthlyAmount ? ` · ${fmt_currency(parseFloat(inv.monthlyAmount), settings.currencySymbol)}/mo` : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <p className="text-sm font-semibold text-gray-800">{fmt_inr(cur_amt)}</p>
+                        <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(cur_amt, settings.currencySymbol)}</p>
                         <p className={`text-xs font-medium ${gain_pct >= 0 ? 'text-green-600' : 'text-red-500'}`}>
                           {gain_pct >= 0 ? '+' : ''}{gain_pct.toFixed(1)}%
                         </p>
@@ -857,22 +871,22 @@ export function ProfilePage() {
               add_label="Add bill"
             >
               {fin_bills.length === 0 ? (
-                <p className="text-xs text-gray-400 py-1">No bills added.</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 py-1">No bills added.</p>
               ) : fin_bills.map(bill => {
                 const ym = format(new Date(), 'yyyy-MM')
                 const is_paid = bill.monthlyStatus?.some(s => s.yearMonth === ym && s.paid) ?? false
                 return (
-                  <div key={bill.id} className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                  <div key={bill.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
                     <div>
-                      <p className="text-sm font-medium text-gray-800">{bill.name}</p>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{bill.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">
                         Due day {bill.dueDay}{bill.autoDebit ? ' · auto-debit' : ''}
                         {bill.isEstimated ? ' · est.' : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <p className="text-sm font-semibold text-gray-700">{fmt_inr(parseFloat(bill.amount))}</p>
+                        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{fmt_currency(parseFloat(bill.amount), settings.currencySymbol)}</p>
                         {is_paid ? (
                           <p className="text-xs text-green-600 font-medium">Paid ✓</p>
                         ) : (
@@ -902,38 +916,38 @@ export function ProfilePage() {
       <Section title="Data">
         <button
           onClick={() => downloadBackup(data_key ?? undefined)}
-          className="w-full text-left text-sm text-gray-700 py-2 border-b border-gray-100"
+          className="w-full text-left text-sm text-gray-700 dark:text-gray-200 py-2 border-b border-gray-100 dark:border-gray-700"
         >
           Export backup (encrypted JSON)
         </button>
         <button
           onClick={() => file_input_ref.current?.click()}
           disabled={import_loading}
-          className="w-full text-left text-sm text-gray-700 py-2 border-b border-gray-100 disabled:opacity-50"
+          className="w-full text-left text-sm text-gray-700 dark:text-gray-200 py-2 border-b border-gray-100 dark:border-gray-700 disabled:opacity-50"
         >
           {import_loading ? 'Importing…' : 'Import backup'}
         </button>
         <input ref={file_input_ref} type="file" accept=".json" className="hidden" onChange={handle_import} />
-        {import_msg && <p className="text-xs text-gray-500 mt-1">{import_msg}</p>}
-        <Link to="/profile/settings" className="block text-sm text-gray-700 py-2 border-b border-gray-100">
+        {import_msg && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{import_msg}</p>}
+        <Link to="/profile/settings" className="block text-sm text-gray-700 dark:text-gray-200 py-2 border-b border-gray-100 dark:border-gray-700">
           Settings
         </Link>
-        <Link to="/profile/recycle-bin" className="block text-sm text-gray-700 py-2">
+        <Link to="/profile/recycle-bin" className="block text-sm text-gray-700 dark:text-gray-200 py-2">
           Recycle bin
         </Link>
       </Section>
 
       <Section title="Sync">
         {/* Connection status */}
-        <div className="flex items-center justify-between py-2 border-b border-gray-100">
+        <div className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center gap-2">
             <span className={`w-2 h-2 rounded-full flex-shrink-0 ${
-              !sync_stats.is_online ? 'bg-gray-300' :
+              !sync_stats.is_online ? 'bg-gray-300 dark:bg-gray-600' :
               sync_stats.has_error  ? 'bg-red-500' :
               sync_stats.is_syncing ? 'bg-indigo-400 animate-pulse' :
               'bg-green-500'
             }`} />
-            <span className="text-sm text-gray-700">
+            <span className="text-sm text-gray-700 dark:text-gray-200">
               {!sync_stats.is_online ? 'Offline' :
                sync_stats.has_error  ? 'Sync error' :
                sync_stats.is_syncing ? 'Syncing…' :
@@ -941,17 +955,17 @@ export function ProfilePage() {
             </span>
           </div>
           {sync_stats.last_synced_at && (
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-gray-400 dark:text-gray-500">
               Last synced {time_ago(sync_stats.last_synced_at)}
             </span>
           )}
         </div>
 
         {/* Outbox queue */}
-        <div className="flex items-center justify-between py-2 border-b border-gray-100">
-          <span className="text-sm text-gray-600">Pending push</span>
+        <div className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700">
+          <span className="text-sm text-gray-600 dark:text-gray-300">Pending push</span>
           <span className={`text-sm font-medium ${
-            sync_stats.outbox_count > 0 ? 'text-amber-600' : 'text-gray-400'
+            sync_stats.outbox_count > 0 ? 'text-amber-600' : 'text-gray-400 dark:text-gray-500'
           }`}>
             {sync_stats.outbox_count > 0
               ? `${sync_stats.outbox_count} item${sync_stats.outbox_count === 1 ? '' : 's'}`
@@ -967,7 +981,7 @@ export function ProfilePage() {
         >
           {push_loading ? 'Queueing…' : 'Push all local data to cloud'}
         </button>
-        {push_msg && <p className="text-xs text-gray-500 mt-0.5">{push_msg}</p>}
+        {push_msg && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{push_msg}</p>}
       </Section>
 
       <Section title="Demo">
@@ -988,7 +1002,7 @@ export function ProfilePage() {
             {demo_loading ? 'Loading…' : 'Load demo data'}
           </button>
         )}
-        {demo_msg && <p className="text-xs text-gray-500 mt-1">{demo_msg}</p>}
+        {demo_msg && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{demo_msg}</p>}
       </Section>
     </div>
   )
@@ -996,8 +1010,8 @@ export function ProfilePage() {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-      <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wide px-4 pt-3 pb-1">
+    <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
+      <h2 className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide px-4 pt-3 pb-1">
         {title}
       </h2>
       <div className="px-4 pb-3">{children}</div>
@@ -1019,7 +1033,7 @@ function FinSubSection({
   return (
     <div className="mt-3">
       <div className="flex items-center justify-between mb-1.5">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">{title}</p>
+        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{title}</p>
         <button onClick={onAdd} className="text-xs font-medium text-indigo-600">
           + {add_label}
         </button>

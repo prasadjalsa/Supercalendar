@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { format } from 'date-fns'
 import { newRecord } from '../lib/db'
 import { save_transaction } from '../lib/money'
+import { useSettings } from '../hooks/useSettings'
 import type { Account, CreditCard, Transaction, TransactionType } from '../lib/types'
 
 interface TransactionFormProps {
@@ -34,6 +35,7 @@ const TYPE_LABELS: Record<TransactionType, string> = {
 export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }: TransactionFormProps) {
   const today_str = format(new Date(), 'yyyy-MM-dd')
   const is_edit = !!initial
+  const settings = useSettings()
 
   const first_account_id = accounts[0]?.id ?? ''
 
@@ -105,10 +107,10 @@ export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }
   const main_types: TransactionType[] = ['expense', 'income', 'transfer']
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
-        <h2 className="text-base font-semibold text-gray-900">
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-gray-900">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <button onClick={onClose} className="text-sm text-gray-500 dark:text-gray-400 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
           {is_edit ? 'Edit transaction' : 'New transaction'}
         </h2>
         <button
@@ -125,7 +127,7 @@ export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }
 
           {/* Amount — large, prominent */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Amount (₹)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Amount ({settings.currencySymbol})</label>
             <input
               type="text"
               inputMode="decimal"
@@ -133,20 +135,20 @@ export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }
               onChange={e => set_amount(e.target.value)}
               placeholder="0"
               autoFocus
-              className="w-full text-3xl font-bold border border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-3xl font-bold border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
             />
           </div>
 
           {/* Transaction type */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Type</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Type</label>
             <div className="flex gap-2">
               {main_types.map(t => (
                 <button
                   key={t}
                   onClick={() => { set_tx_type(t); set_category(null) }}
                   className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${
-                    tx_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                    tx_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {TYPE_LABELS[t]}
@@ -157,13 +159,13 @@ export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }
 
           {/* Account */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
               {is_transfer ? 'From account' : 'Account'}
             </label>
             <select
               value={account_id}
               onChange={e => set_account_id(e.target.value)}
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-2.5 bg-white dark:bg-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               {accounts.length === 0 && <option value="">No accounts — add one first</option>}
               {accounts.map(a => (
@@ -175,11 +177,11 @@ export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }
           {/* To account — transfers only */}
           {is_transfer && (
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">To account</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">To account</label>
               <select
                 value={to_acct_id}
                 onChange={e => set_to_acct_id(e.target.value)}
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-2.5 bg-white dark:bg-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="">Select account</option>
                 {accounts.filter(a => a.id !== account_id).map(a => (
@@ -192,14 +194,14 @@ export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }
           {/* Category chips */}
           {show_category && (
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-2">Category</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Category</label>
               <div className="flex gap-2 flex-wrap">
                 {chips.map(chip => (
                   <button
                     key={chip}
                     onClick={() => set_category(prev => prev === chip ? null : chip)}
                     className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                      category === chip ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                      category === chip ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                     }`}
                   >
                     {chip}
@@ -211,24 +213,24 @@ export function TransactionForm({ initial, accounts, onSave, onClose, onDelete }
 
           {/* Date */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Date</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Date</label>
             <input
               type="date"
               value={date_val}
               onChange={e => set_date_val(e.target.value)}
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white"
             />
           </div>
 
           {/* Note */}
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Note (optional)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Note (optional)</label>
             <input
               type="text"
               value={note}
               onChange={e => set_note(e.target.value)}
               placeholder="What was this for?"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
             />
           </div>
 

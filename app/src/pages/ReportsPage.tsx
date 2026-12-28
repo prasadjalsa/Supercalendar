@@ -26,16 +26,8 @@ import type {
   ForecastItem, IncomeSource, Investment, Loan, FD, RD,
   Account, CreditCard, Bill, TaskLog, Task,
 } from '../lib/types'
-
-function fmt_inr_compact(n: number): string {
-  if (Math.abs(n) >= 100000) return `₹${(n / 100000).toFixed(1)}L`
-  if (Math.abs(n) >= 1000)   return `₹${(n / 1000).toFixed(0)}K`
-  return `₹${Math.round(n).toLocaleString('en-IN')}`
-}
-
-function fmt_inr(n: number): string {
-  return `₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
-}
+import { fmt_currency, fmt_currency_compact } from '../lib/settings'
+import { useSettings } from '../hooks/useSettings'
 
 interface WhatIfItem {
   id: string
@@ -45,6 +37,7 @@ interface WhatIfItem {
 }
 
 export function ReportsPage() {
+  const settings = useSettings()
   const [active_tab, set_active_tab] = useState<'forecast' | 'net_worth' | 'reports'>('forecast')
   const [summaries,  set_summaries]  = useState<MonthSummary[]>([])
   const [loading,    set_loading]    = useState(true)
@@ -321,11 +314,11 @@ export function ReportsPage() {
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 pt-4 pb-2">
-        <h1 className="text-xl font-semibold text-gray-900">Reports</h1>
+        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Reports</h1>
       </div>
 
       {/* Tab bar */}
-      <div className="flex border-b border-gray-100 mx-4">
+      <div className="flex border-b border-gray-100 dark:border-gray-700 mx-4">
         {(['forecast', 'net_worth', 'reports'] as const).map(tab => (
           <button
             key={tab}
@@ -333,7 +326,7 @@ export function ReportsPage() {
             className={`flex-1 py-2.5 text-sm font-medium transition-colors capitalize ${
               active_tab === tab
                 ? 'text-indigo-600 border-b-2 border-indigo-600'
-                : 'text-gray-500'
+                : 'text-gray-500 dark:text-gray-400'
             }`}
           >
             {tab === 'net_worth' ? 'Net Worth' : tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -350,22 +343,22 @@ export function ReportsPage() {
             </div>
           ) : (
             <div className="pb-6">
-              <div className="px-4 py-4 border-b border-gray-100">
-                <p className="text-xs text-gray-400 mb-0.5">Current balance (all accounts)</p>
-                <p className={`text-2xl font-bold ${total_balance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>
-                  {total_balance >= 0 ? '' : '−'}{fmt_inr(total_balance)}
+              <div className="px-4 py-4 border-b border-gray-100 dark:border-gray-700">
+                <p className="text-xs text-gray-400 dark:text-gray-500 mb-0.5">Current balance (all accounts)</p>
+                <p className={`text-2xl font-bold ${total_balance >= 0 ? 'text-gray-900 dark:text-white' : 'text-red-600'}`}>
+                  {total_balance >= 0 ? '' : '−'}{fmt_currency(total_balance, settings.currencySymbol)}
                 </p>
               </div>
 
               {summaries.length > 0 && (
                 <div className="px-2 pt-4 pb-2">
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide px-2 mb-3">12-month projection</p>
+                  <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide px-2 mb-3">12-month projection</p>
                   <ResponsiveContainer width="100%" height={200}>
                     <ComposedChart data={chart_data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                       <XAxis dataKey="month" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_inr_compact(v as number)} axisLine={false} tickLine={false} width={48} />
+                      <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_currency_compact(v as number, settings.currencySymbol)} axisLine={false} tickLine={false} width={48} />
                       <Tooltip
-                        formatter={(value: number, name: string) => [fmt_inr(value), name]}
+                        formatter={(value: number, name: string) => [fmt_currency(value, settings.currencySymbol), name]}
                         labelStyle={{ fontSize: 12 }}
                         contentStyle={{ fontSize: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}
                       />
@@ -382,8 +375,8 @@ export function ReportsPage() {
               {what_if_items.length > 0 && (
                 <div className="px-4 pb-2 flex flex-wrap gap-2">
                   {what_if_items.map(wi => (
-                    <div key={wi.id} className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">
-                      <span className="text-xs text-amber-700">{wi.label} · {parseFloat(wi.amount) > 0 ? '+' : '−'}{fmt_inr(Math.abs(parseFloat(wi.amount)))}</span>
+                    <div key={wi.id} className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 rounded-full px-3 py-1">
+                      <span className="text-xs text-amber-700 dark:text-amber-300">{wi.label} · {parseFloat(wi.amount) > 0 ? '+' : '−'}{fmt_currency(Math.abs(parseFloat(wi.amount)), settings.currencySymbol)}</span>
                       <button onClick={() => remove_what_if(wi.id)} className="text-amber-400 text-xs font-bold">×</button>
                     </div>
                   ))}
@@ -392,14 +385,14 @@ export function ReportsPage() {
 
               {/* What-if form */}
               {show_what_if_form ? (
-                <div className="mx-4 mb-3 bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
-                  <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide">What-if scenario</p>
+                <div className="mx-4 mb-3 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 rounded-xl p-3 space-y-2">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 uppercase tracking-wide">What-if scenario</p>
                   <input
                     type="text"
                     value={wi_label}
                     onChange={e => set_wi_label(e.target.value)}
                     placeholder="Description (e.g. New EMI)"
-                    className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                    className="w-full text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-gray-800 dark:text-gray-100"
                     autoFocus
                   />
                   <div className="flex gap-2">
@@ -408,13 +401,13 @@ export function ReportsPage() {
                       inputMode="decimal"
                       value={wi_amount}
                       onChange={e => set_wi_amount(e.target.value)}
-                      placeholder="Amount (₹)"
-                      className="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                      placeholder={`Amount (${settings.currencySymbol})`}
+                      className="flex-1 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-gray-800 dark:text-gray-100"
                     />
                     <select
                       value={wi_sign}
                       onChange={e => set_wi_sign(e.target.value as 'in' | 'out')}
-                      className="text-sm border border-gray-200 rounded-lg px-2 py-2 bg-white focus:outline-none"
+                      className="text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-2 bg-white dark:bg-gray-800 dark:text-gray-100 focus:outline-none"
                     >
                       <option value="out">Outflow</option>
                       <option value="in">Inflow</option>
@@ -424,11 +417,11 @@ export function ReportsPage() {
                     type="month"
                     value={wi_month}
                     onChange={e => set_wi_month(e.target.value)}
-                    className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                    className="w-full text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-gray-800 dark:text-gray-100"
                   />
                   <div className="flex gap-3">
                     <button onClick={add_what_if} className="text-sm font-semibold text-indigo-600">Add</button>
-                    <button onClick={() => set_show_what_if_form(false)} className="text-sm text-gray-400">Cancel</button>
+                    <button onClick={() => set_show_what_if_form(false)} className="text-sm text-gray-400 dark:text-gray-500">Cancel</button>
                   </div>
                 </div>
               ) : (
@@ -444,46 +437,46 @@ export function ReportsPage() {
 
               {/* Monthly table */}
               <div className="px-4">
-                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Month by month</p>
+                <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-2">Month by month</p>
                 <div className="space-y-1">
                   {summaries.map(s => {
                     const is_expanded = expanded_month === s.year_month
                     const month_label = format(new Date(s.year_month + '-15'), 'MMMM yyyy')
                     return (
-                      <div key={s.year_month} className={`rounded-xl overflow-hidden ${s.has_shortfall ? 'bg-red-50 border border-red-100' : 'bg-white border border-gray-100'}`}>
+                      <div key={s.year_month} className={`rounded-xl overflow-hidden ${s.has_shortfall ? 'bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800' : 'bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700'}`}>
                         <button
                           onClick={() => set_expanded_month(is_expanded ? null : s.year_month)}
                           className="w-full px-4 py-3 text-left"
                         >
                           <div className="flex items-center justify-between">
                             <div>
-                              <p className={`text-sm font-semibold ${s.has_shortfall ? 'text-red-700' : 'text-gray-800'}`}>
+                              <p className={`text-sm font-semibold ${s.has_shortfall ? 'text-red-700' : 'text-gray-800 dark:text-gray-100'}`}>
                                 {month_label}
                               </p>
-                              <p className="text-xs text-gray-400">
-                                In {fmt_inr_compact(s.inflows)} · Out {fmt_inr_compact(s.outflows)}
+                              <p className="text-xs text-gray-400 dark:text-gray-500">
+                                In {fmt_currency_compact(s.inflows, settings.currencySymbol)} · Out {fmt_currency_compact(s.outflows, settings.currencySymbol)}
                               </p>
                             </div>
                             <div className="text-right">
-                              <p className={`text-sm font-bold ${s.closing >= 0 ? 'text-gray-800' : 'text-red-600'}`}>
-                                {s.closing >= 0 ? '' : '−'}{fmt_inr(s.closing)}
+                              <p className={`text-sm font-bold ${s.closing >= 0 ? 'text-gray-800 dark:text-gray-100' : 'text-red-600'}`}>
+                                {s.closing >= 0 ? '' : '−'}{fmt_currency(s.closing, settings.currencySymbol)}
                               </p>
-                              <p className="text-xs text-gray-400">end balance</p>
+                              <p className="text-xs text-gray-400 dark:text-gray-500">end balance</p>
                             </div>
                           </div>
                         </button>
 
                         {is_expanded && (
-                          <div className="border-t border-gray-100 divide-y divide-gray-50">
-                            <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50">
-                              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Opening balance</p>
-                              <p className="text-sm font-semibold text-gray-600">
-                                {s.opening >= 0 ? '' : '−'}{fmt_inr(s.opening)}
+                          <div className="border-t border-gray-100 dark:border-gray-700 divide-y divide-gray-50 dark:divide-gray-700">
+                            <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-gray-800">
+                              <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Opening balance</p>
+                              <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">
+                                {s.opening >= 0 ? '' : '−'}{fmt_currency(s.opening, settings.currencySymbol)}
                               </p>
                             </div>
                             {s.items.length === 0 && (
                               <div className="px-4 py-3">
-                                <p className="text-xs text-gray-400">No scheduled items this month.</p>
+                                <p className="text-xs text-gray-400 dark:text-gray-500">No scheduled items this month.</p>
                               </div>
                             )}
                             {s.items.map((item, idx) => {
@@ -494,8 +487,8 @@ export function ReportsPage() {
                               return (
                                 <div key={idx} className="flex items-center justify-between px-4 py-2.5">
                                   <div className="flex-1 min-w-0">
-                                    <p className="text-sm text-gray-700 truncate">{item.label}</p>
-                                    <p className="text-xs text-gray-400">{format(new Date(item.date + 'T12:00:00'), 'd MMM')}{item.confidence === 'estimated' ? ' · est.' : ''}</p>
+                                    <p className="text-sm text-gray-700 dark:text-gray-200 truncate">{item.label}</p>
+                                    <p className="text-xs text-gray-400 dark:text-gray-500">{format(new Date(item.date + 'T12:00:00'), 'd MMM')}{item.confidence === 'estimated' ? ' · est.' : ''}</p>
                                   </div>
                                   {is_editing ? (
                                     <div className="flex items-center gap-1.5 flex-shrink-0 ml-3">
@@ -504,7 +497,7 @@ export function ReportsPage() {
                                         inputMode="decimal"
                                         value={override_input}
                                         onChange={e => set_override_input(e.target.value)}
-                                        className="w-24 text-sm text-right border border-indigo-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                        className="w-24 text-sm text-right border border-indigo-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-gray-100 dark:border-indigo-500"
                                         autoFocus
                                       />
                                       <button
@@ -515,7 +508,7 @@ export function ReportsPage() {
                                       </button>
                                       <button
                                         onClick={() => set_editing_override(null)}
-                                        className="text-xs text-gray-400 px-1 py-1"
+                                        className="text-xs text-gray-400 dark:text-gray-500 px-1 py-1"
                                       >
                                         ✕
                                       </button>
@@ -523,7 +516,7 @@ export function ReportsPage() {
                                   ) : (
                                     <div className="flex items-center gap-2 flex-shrink-0 ml-3">
                                       <p className={`text-sm font-semibold ${amount >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                        {amount >= 0 ? '+' : '−'}{fmt_inr(Math.abs(amount))}
+                                        {amount >= 0 ? '+' : '−'}{fmt_currency(Math.abs(amount), settings.currencySymbol)}
                                       </p>
                                       {is_income && (
                                         <button
@@ -531,7 +524,7 @@ export function ReportsPage() {
                                             set_override_input(Math.abs(amount).toFixed(0))
                                             set_editing_override(edit_key)
                                           }}
-                                          className="text-gray-300 hover:text-gray-500 text-xs leading-none"
+                                          className="text-gray-300 dark:text-gray-600 hover:text-gray-500 dark:hover:text-gray-400 text-xs leading-none"
                                           aria-label="Override amount"
                                         >
                                           ✎
@@ -551,8 +544,8 @@ export function ReportsPage() {
 
                 {summaries.length === 0 && (
                   <div className="text-center py-16">
-                    <p className="text-gray-400 text-sm">No forecast data yet.</p>
-                    <p className="text-gray-400 text-xs mt-1">Add loans, FDs, RDs, or income sources in your profile.</p>
+                    <p className="text-gray-400 dark:text-gray-500 text-sm">No forecast data yet.</p>
+                    <p className="text-gray-400 dark:text-gray-500 text-xs mt-1">Add loans, FDs, RDs, or income sources in your profile.</p>
                   </div>
                 )}
               </div>
@@ -599,87 +592,87 @@ export function ReportsPage() {
         return (
           <div className="flex-1 overflow-y-auto">
             <div className="px-4 py-6 space-y-4">
-              <div className={`rounded-2xl px-5 py-5 text-center ${net_worth >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">Net Worth</p>
+              <div className={`rounded-2xl px-5 py-5 text-center ${net_worth >= 0 ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20'}`}>
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 mb-1">Net Worth</p>
                 <p className={`text-3xl font-bold ${net_worth >= 0 ? 'text-green-700' : 'text-red-600'}`}>
-                  {net_worth >= 0 ? '' : '−'}{fmt_inr(net_worth)}
+                  {net_worth >= 0 ? '' : '−'}{fmt_currency(net_worth, settings.currencySymbol)}
                 </p>
               </div>
 
-              <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
-                <div className="px-4 py-3 bg-gray-50 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Assets</p>
-                  <p className="text-sm font-bold text-gray-800">{fmt_inr(total_assets)}</p>
+              <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 bg-gray-50 dark:bg-gray-800 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Assets</p>
+                  <p className="text-sm font-bold text-gray-800 dark:text-gray-100">{fmt_currency(total_assets, settings.currencySymbol)}</p>
                 </div>
-                <div className="divide-y divide-gray-50">
+                <div className="divide-y divide-gray-50 dark:divide-gray-700">
                   <div className="flex items-center justify-between px-4 py-2.5">
-                    <p className="text-sm text-gray-600">Cash &amp; savings</p>
-                    <p className={`text-sm font-semibold ${liquid >= 0 ? 'text-gray-800' : 'text-red-600'}`}>
-                      {liquid >= 0 ? '' : '−'}{fmt_inr(liquid)}
+                    <p className="text-sm text-gray-600 dark:text-gray-300">Cash &amp; savings</p>
+                    <p className={`text-sm font-semibold ${liquid >= 0 ? 'text-gray-800 dark:text-gray-100' : 'text-red-600'}`}>
+                      {liquid >= 0 ? '' : '−'}{fmt_currency(liquid, settings.currencySymbol)}
                     </p>
                   </div>
                   {fd_value > 0 && (
                     <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Fixed deposits</p>
-                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(fd_value)}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-300">Fixed deposits</p>
+                      <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(fd_value, settings.currencySymbol)}</p>
                     </div>
                   )}
                   {rd_value > 0 && (
                     <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Recurring deposits</p>
-                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(rd_value)}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-300">Recurring deposits</p>
+                      <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(rd_value, settings.currencySymbol)}</p>
                     </div>
                   )}
                   {inv_value > 0 && (
                     <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Investments</p>
-                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(inv_value)}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-300">Investments</p>
+                      <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(inv_value, settings.currencySymbol)}</p>
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
-                <div className="px-4 py-3 bg-gray-50 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Liabilities</p>
-                  <p className="text-sm font-bold text-red-600">{fmt_inr(total_liabilities)}</p>
+              <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 bg-gray-50 dark:bg-gray-800 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Liabilities</p>
+                  <p className="text-sm font-bold text-red-600">{fmt_currency(total_liabilities, settings.currencySymbol)}</p>
                 </div>
-                <div className="divide-y divide-gray-50">
+                <div className="divide-y divide-gray-50 dark:divide-gray-700">
                   {loan_liability > 0 && (
                     <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Loans (remaining)</p>
-                      <p className="text-sm font-semibold text-red-600">{fmt_inr(loan_liability)}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-300">Loans (remaining)</p>
+                      <p className="text-sm font-semibold text-red-600">{fmt_currency(loan_liability, settings.currencySymbol)}</p>
                     </div>
                   )}
                   {cc_liability > 0 && (
                     <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Credit cards</p>
-                      <p className="text-sm font-semibold text-red-600">{fmt_inr(cc_liability)}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-300">Credit cards</p>
+                      <p className="text-sm font-semibold text-red-600">{fmt_currency(cc_liability, settings.currencySymbol)}</p>
                     </div>
                   )}
                   {total_liabilities === 0 && (
                     <div className="px-4 py-3">
-                      <p className="text-xs text-gray-400">No liabilities.</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">No liabilities.</p>
                     </div>
                   )}
                 </div>
               </div>
 
               {nw_investments.filter(i => !i.deletedAt).length > 0 && (
-                <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
-                  <div className="px-4 py-3 bg-gray-50">
-                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Investment breakdown</p>
+                <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-2xl overflow-hidden">
+                  <div className="px-4 py-3 bg-gray-50 dark:bg-gray-800">
+                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Investment breakdown</p>
                   </div>
-                  <div className="divide-y divide-gray-50">
+                  <div className="divide-y divide-gray-50 dark:divide-gray-700">
                     {nw_investments.filter(i => !i.deletedAt).map(inv => {
                       const gain     = parseFloat(inv.currentValue) - parseFloat(inv.invested)
                       const gain_pct = parseFloat(inv.invested) > 0
                         ? (gain / parseFloat(inv.invested)) * 100 : 0
                       return (
                         <div key={inv.id} className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-700">{inv.name}</p>
+                          <p className="text-sm text-gray-700 dark:text-gray-200">{inv.name}</p>
                           <div className="text-right">
-                            <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(inv.currentValue))}</p>
+                            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(parseFloat(inv.currentValue), settings.currencySymbol)}</p>
                             <p className={`text-xs ${gain_pct >= 0 ? 'text-green-600' : 'text-red-500'}`}>
                               {gain_pct >= 0 ? '+' : ''}{gain_pct.toFixed(1)}%
                             </p>
@@ -708,14 +701,14 @@ export function ReportsPage() {
               {/* ── 1. Loan Progress ──────────────────────────────────────── */}
               {active_loans.length > 0 && (
                 <section>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Loan Progress</p>
+                  <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-3">Loan Progress</p>
 
                   {emi_income_pct !== null && (
-                    <div className="flex items-center justify-between bg-indigo-50 rounded-xl px-4 py-3 mb-3">
-                      <p className="text-sm text-indigo-700">Monthly EMI burden</p>
+                    <div className="flex items-center justify-between bg-indigo-50 dark:bg-indigo-900/30 rounded-xl px-4 py-3 mb-3">
+                      <p className="text-sm text-indigo-700 dark:text-indigo-300">Monthly EMI burden</p>
                       <div className="text-right">
-                        <p className="text-sm font-bold text-indigo-900">{fmt_inr(total_monthly_emi)}</p>
-                        <p className="text-xs text-indigo-500">{emi_income_pct}% of income</p>
+                        <p className="text-sm font-bold text-indigo-900 dark:text-indigo-200">{fmt_currency(total_monthly_emi, settings.currencySymbol)}</p>
+                        <p className="text-xs text-indigo-500 dark:text-indigo-400">{emi_income_pct}% of income</p>
                       </div>
                     </div>
                   )}
@@ -729,22 +722,22 @@ export function ReportsPage() {
                       const remaining_months = Math.max(0, total - elapsed)
                       const remaining_amt    = remaining_months * parseFloat(loan.emiAmount)
                       return (
-                        <div key={loan.id} className="bg-white border border-gray-100 rounded-xl px-4 py-3">
+                        <div key={loan.id} className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl px-4 py-3">
                           <div className="flex items-center justify-between mb-2">
-                            <p className="text-sm font-medium text-gray-800">{loan.name}</p>
-                            <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                            <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{loan.name}</p>
+                            <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30 px-2 py-0.5 rounded-full">
                               {pct}% paid
                             </span>
                           </div>
-                          <div className="w-full bg-gray-100 rounded-full h-2 mb-2">
+                          <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-2 mb-2">
                             <div
                               className="bg-indigo-500 h-2 rounded-full transition-all"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
-                          <div className="flex items-center justify-between text-xs text-gray-400">
-                            <span>Paid {fmt_inr(paid_amt)}</span>
-                            <span>{fmt_inr(remaining_amt)} left · {remaining_months} mo</span>
+                          <div className="flex items-center justify-between text-xs text-gray-400 dark:text-gray-500">
+                            <span>Paid {fmt_currency(paid_amt, settings.currencySymbol)}</span>
+                            <span>{fmt_currency(remaining_amt, settings.currencySymbol)} left · {remaining_months} mo</span>
                           </div>
                         </div>
                       )
@@ -756,14 +749,14 @@ export function ReportsPage() {
               {/* ── 2. FD/RD Maturity Timeline ────────────────────────────── */}
               {maturity_chart_data.length > 0 ? (
                 <section>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Maturity Timeline (24 months)</p>
-                  <div className="bg-white border border-gray-100 rounded-xl px-2 py-3">
+                  <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-3">Maturity Timeline (24 months)</p>
+                  <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl px-2 py-3">
                     <ResponsiveContainer width="100%" height={180}>
                       <ComposedChart data={maturity_chart_data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                         <XAxis dataKey="month" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                        <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_inr_compact(v as number)} axisLine={false} tickLine={false} width={48} />
+                        <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_currency_compact(v as number, settings.currencySymbol)} axisLine={false} tickLine={false} width={48} />
                         <Tooltip
-                          formatter={(value: number, name: string) => [fmt_inr(value), name]}
+                          formatter={(value: number, name: string) => [fmt_currency(value, settings.currencySymbol), name]}
                           contentStyle={{ fontSize: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}
                         />
                         <Bar dataKey="fd" name="FD" stackId="a" fill="#6366f1" radius={[0, 0, 0, 0]} maxBarSize={28} />
@@ -771,10 +764,10 @@ export function ReportsPage() {
                       </ComposedChart>
                     </ResponsiveContainer>
                     <div className="flex gap-4 justify-center mt-1">
-                      <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                      <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                         <span className="w-3 h-3 rounded-sm bg-indigo-500 inline-block" /> FD
                       </span>
-                      <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                      <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                         <span className="w-3 h-3 rounded-sm bg-indigo-200 inline-block" /> RD
                       </span>
                     </div>
@@ -782,9 +775,9 @@ export function ReportsPage() {
                 </section>
               ) : (nw_fds.length > 0 || nw_rds.length > 0) && (
                 <section>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Maturity Timeline</p>
-                  <div className="bg-white border border-gray-100 rounded-xl px-4 py-4 text-center">
-                    <p className="text-sm text-gray-400">No FD/RD maturities in the next 24 months.</p>
+                  <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-3">Maturity Timeline</p>
+                  <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl px-4 py-4 text-center">
+                    <p className="text-sm text-gray-400 dark:text-gray-500">No FD/RD maturities in the next 24 months.</p>
                   </div>
                 </section>
               )}
@@ -792,10 +785,10 @@ export function ReportsPage() {
               {/* ── 3. Monthly Commitments ────────────────────────────────── */}
               {(commitments.committed > 0 || total_monthly_income > 0) && (
                 <section>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Monthly Commitments</p>
-                  <div className="bg-white border border-gray-100 rounded-xl overflow-hidden">
+                  <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-3">Monthly Commitments</p>
+                  <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl overflow-hidden">
                     {total_monthly_income > 0 && (
-                      <div className="px-4 py-3 border-b border-gray-50">
+                      <div className="px-4 py-3 border-b border-gray-50 dark:border-gray-700">
                         {/* Stacked proportional bar */}
                         <div className="flex h-3 rounded-full overflow-hidden mb-3 gap-px">
                           {commitments.loans_amt > 0 && (
@@ -815,48 +808,48 @@ export function ReportsPage() {
                           )}
                         </div>
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
-                          {commitments.loans_amt > 0 && <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-red-400 inline-block" /> EMIs</span>}
-                          {commitments.sip_amt > 0  && <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-indigo-400 inline-block" /> SIPs</span>}
-                          {commitments.rd_amt > 0   && <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-amber-400 inline-block" /> RDs</span>}
-                          {commitments.bills_amt > 0 && <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-orange-400 inline-block" /> Bills</span>}
-                          <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-green-200 inline-block" /> Free</span>
+                          {commitments.loans_amt > 0 && <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-red-400 inline-block" /> EMIs</span>}
+                          {commitments.sip_amt > 0  && <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-indigo-400 inline-block" /> SIPs</span>}
+                          {commitments.rd_amt > 0   && <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-amber-400 inline-block" /> RDs</span>}
+                          {commitments.bills_amt > 0 && <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-orange-400 inline-block" /> Bills</span>}
+                          <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-green-200 inline-block" /> Free</span>
                         </div>
                       </div>
                     )}
-                    <div className="divide-y divide-gray-50">
+                    <div className="divide-y divide-gray-50 dark:divide-gray-700">
                       {commitments.loans_amt > 0 && (
                         <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600">Loan EMIs</p>
-                          <p className="text-sm font-semibold text-red-500">{fmt_inr(commitments.loans_amt)}</p>
+                          <p className="text-sm text-gray-600 dark:text-gray-300">Loan EMIs</p>
+                          <p className="text-sm font-semibold text-red-500">{fmt_currency(commitments.loans_amt, settings.currencySymbol)}</p>
                         </div>
                       )}
                       {commitments.sip_amt > 0 && (
                         <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600">SIPs</p>
-                          <p className="text-sm font-semibold text-indigo-600">{fmt_inr(commitments.sip_amt)}</p>
+                          <p className="text-sm text-gray-600 dark:text-gray-300">SIPs</p>
+                          <p className="text-sm font-semibold text-indigo-600">{fmt_currency(commitments.sip_amt, settings.currencySymbol)}</p>
                         </div>
                       )}
                       {commitments.rd_amt > 0 && (
                         <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600">Recurring deposits</p>
-                          <p className="text-sm font-semibold text-amber-600">{fmt_inr(commitments.rd_amt)}</p>
+                          <p className="text-sm text-gray-600 dark:text-gray-300">Recurring deposits</p>
+                          <p className="text-sm font-semibold text-amber-600">{fmt_currency(commitments.rd_amt, settings.currencySymbol)}</p>
                         </div>
                       )}
                       {commitments.bills_amt > 0 && (
                         <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600">Bills</p>
-                          <p className="text-sm font-semibold text-orange-500">{fmt_inr(commitments.bills_amt)}</p>
+                          <p className="text-sm text-gray-600 dark:text-gray-300">Bills</p>
+                          <p className="text-sm font-semibold text-orange-500">{fmt_currency(commitments.bills_amt, settings.currencySymbol)}</p>
                         </div>
                       )}
-                      <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50">
-                        <p className="text-sm font-semibold text-gray-700">Total committed</p>
-                        <p className="text-sm font-bold text-gray-800">{fmt_inr(commitments.committed)}</p>
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-gray-800">
+                        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">Total committed</p>
+                        <p className="text-sm font-bold text-gray-800 dark:text-gray-100">{fmt_currency(commitments.committed, settings.currencySymbol)}</p>
                       </div>
                       {total_monthly_income > 0 && (
                         <div className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-600">Free cash</p>
+                          <p className="text-sm text-gray-600 dark:text-gray-300">Free cash</p>
                           <p className={`text-sm font-semibold ${commitments.free > 0 ? 'text-green-600' : 'text-red-500'}`}>
-                            {commitments.free > 0 ? '' : '−'}{fmt_inr(commitments.free)}
+                            {commitments.free > 0 ? '' : '−'}{fmt_currency(commitments.free, settings.currencySymbol)}
                           </p>
                         </div>
                       )}
@@ -868,14 +861,14 @@ export function ReportsPage() {
               {/* ── 4. Investment Portfolio ───────────────────────────────── */}
               {inv_by_type.length > 0 && (
                 <section>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Investment Portfolio</p>
-                  <div className="bg-white border border-gray-100 rounded-xl px-2 py-3">
+                  <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-3">Investment Portfolio</p>
+                  <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl px-2 py-3">
                     <ResponsiveContainer width="100%" height={160}>
                       <ComposedChart data={inv_by_type} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                         <XAxis dataKey="type" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                        <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_inr_compact(v as number)} axisLine={false} tickLine={false} width={48} />
+                        <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_currency_compact(v as number, settings.currencySymbol)} axisLine={false} tickLine={false} width={48} />
                         <Tooltip
-                          formatter={(value: number, name: string) => [fmt_inr(value), name]}
+                          formatter={(value: number, name: string) => [fmt_currency(value, settings.currencySymbol), name]}
                           contentStyle={{ fontSize: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}
                         />
                         <Bar dataKey="invested" name="Invested" fill="#94a3b8" radius={[2, 2, 0, 0]} maxBarSize={24} />
@@ -885,10 +878,10 @@ export function ReportsPage() {
                   </div>
                   <div className="mt-2 space-y-1.5">
                     {inv_by_type.map(g => (
-                      <div key={g.type} className="flex items-center justify-between bg-white border border-gray-100 rounded-xl px-4 py-2.5">
-                        <p className="text-sm text-gray-700">{g.type}</p>
+                      <div key={g.type} className="flex items-center justify-between bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl px-4 py-2.5">
+                        <p className="text-sm text-gray-700 dark:text-gray-200">{g.type}</p>
                         <div className="text-right">
-                          <p className="text-sm font-semibold text-gray-800">{fmt_inr(g.current)}</p>
+                          <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(g.current, settings.currencySymbol)}</p>
                           <p className={`text-xs ${parseFloat(g.gain_pct) >= 0 ? 'text-green-600' : 'text-red-500'}`}>
                             {parseFloat(g.gain_pct) >= 0 ? '+' : ''}{g.gain_pct}%
                           </p>
@@ -902,26 +895,26 @@ export function ReportsPage() {
               {/* ── 5. Bill Tracker ───────────────────────────────────────── */}
               {active_bills.length > 0 && (
                 <section>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Bill Tracker</p>
-                  <div className="bg-white border border-gray-100 rounded-xl overflow-hidden">
+                  <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-3">Bill Tracker</p>
+                  <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl overflow-hidden">
                     {/* Header row */}
-                    <div className="flex border-b border-gray-100">
+                    <div className="flex border-b border-gray-100 dark:border-gray-700">
                       <div className="flex-1 px-4 py-2">
-                        <p className="text-xs font-medium text-gray-400">Bill</p>
+                        <p className="text-xs font-medium text-gray-400 dark:text-gray-500">Bill</p>
                       </div>
                       {bill_months.map(m => (
                         <div key={m} className="w-10 py-2 text-center">
-                          <p className="text-xs font-medium text-gray-400">{format(new Date(m + '-15'), 'MMM')}</p>
+                          <p className="text-xs font-medium text-gray-400 dark:text-gray-500">{format(new Date(m + '-15'), 'MMM')}</p>
                         </div>
                       ))}
                     </div>
                     {/* Bill rows */}
-                    <div className="divide-y divide-gray-50">
+                    <div className="divide-y divide-gray-50 dark:divide-gray-700">
                       {active_bills.map(bill => (
                         <div key={bill.id} className="flex items-center">
                           <div className="flex-1 px-4 py-2.5 min-w-0">
-                            <p className="text-sm text-gray-700 truncate">{bill.name}</p>
-                            <p className="text-xs text-gray-400">{fmt_inr(parseFloat(bill.amount))}/mo</p>
+                            <p className="text-sm text-gray-700 dark:text-gray-200 truncate">{bill.name}</p>
+                            <p className="text-xs text-gray-400 dark:text-gray-500">{fmt_currency(parseFloat(bill.amount), settings.currencySymbol)}/mo</p>
                           </div>
                           {bill_months.map(m => {
                             const paid = bill.monthlyStatus?.some(s => s.yearMonth === m && s.paid) ?? false
@@ -929,7 +922,7 @@ export function ReportsPage() {
                             return (
                               <div key={m} className="w-10 py-2.5 flex items-center justify-center">
                                 {is_future ? (
-                                  <span className="text-gray-200 text-sm">·</span>
+                                  <span className="text-gray-200 dark:text-gray-700 text-sm">·</span>
                                 ) : paid ? (
                                   <span className="text-green-500 text-sm font-bold">✓</span>
                                 ) : (
@@ -949,18 +942,18 @@ export function ReportsPage() {
               {rpt_tasks.length > 0 && (
                 <section>
                   <div className="flex items-center justify-between mb-3">
-                    <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Task Completion (8 weeks)</p>
+                    <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Task Completion (8 weeks)</p>
                     {completion_rate !== null && (
                       <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                        completion_rate >= 70 ? 'bg-green-100 text-green-700'
-                        : completion_rate >= 40 ? 'bg-amber-100 text-amber-700'
-                        : 'bg-red-100 text-red-600'
+                        completion_rate >= 70 ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                        : completion_rate >= 40 ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300'
+                        : 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400'
                       }`}>
                         {completion_rate}% done
                       </span>
                     )}
                   </div>
-                  <div className="bg-white border border-gray-100 rounded-xl px-2 py-3">
+                  <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 rounded-xl px-2 py-3">
                     <ResponsiveContainer width="100%" height={160}>
                       <ComposedChart data={task_trend_data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                         <XAxis dataKey="week" tick={{ fontSize: 9 }} axisLine={false} tickLine={false} />
@@ -973,17 +966,17 @@ export function ReportsPage() {
                       </ComposedChart>
                     </ResponsiveContainer>
                     <div className="flex gap-4 justify-center mt-1">
-                      <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                      <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                         <span className="w-3 h-3 rounded-sm bg-green-500 inline-block" /> Done
                       </span>
-                      <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                      <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                         <span className="w-3 h-3 rounded-sm bg-gray-300 inline-block" /> Skipped
                       </span>
                     </div>
                   </div>
                   <div className="flex justify-between mt-2 px-1">
-                    <p className="text-xs text-gray-400">{total_done} done</p>
-                    <p className="text-xs text-gray-400">{total_skipped} skipped</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">{total_done} done</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">{total_skipped} skipped</p>
                   </div>
                 </section>
               )}
@@ -993,8 +986,8 @@ export function ReportsPage() {
                commitments.committed === 0 && inv_by_type.length === 0 &&
                active_bills.length === 0 && rpt_tasks.length === 0 && (
                 <div className="flex flex-col items-center justify-center py-20 text-center">
-                  <p className="text-gray-400 text-sm">No data yet.</p>
-                  <p className="text-gray-400 text-xs mt-1">Add loans, FDs, investments, bills, or tasks in your profile.</p>
+                  <p className="text-gray-400 dark:text-gray-500 text-sm">No data yet.</p>
+                  <p className="text-gray-400 dark:text-gray-500 text-xs mt-1">Add loans, FDs, investments, bills, or tasks in your profile.</p>
                 </div>
               )}
 

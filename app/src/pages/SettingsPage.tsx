@@ -22,7 +22,11 @@ export function SettingsPage() {
     getSettings().then(setSettings)
   }, [])
 
-  if (!settings) return <div className="p-4 text-sm text-gray-500">Loading…</div>
+  if (!settings) return (
+    <div className="flex-1 flex items-center justify-center py-20">
+      <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+    </div>
+  )
 
   async function handleChange(patch: Partial<AppSettings>) {
     setSettings(s => s ? { ...s, ...patch } : s)
@@ -46,12 +50,12 @@ export function SettingsPage() {
   return (
     <div className="p-4 space-y-4">
       <div className="flex items-center gap-2 mb-2">
-        <button onClick={() => navigate(-1)} className="p-1 -ml-1 text-gray-500">
+        <button onClick={() => navigate(-1)} className="p-1 -ml-1 text-gray-500 dark:text-gray-400">
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path d="M15 18l-6-6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
         </button>
-        <h1 className="text-xl font-semibold text-gray-900">Settings</h1>
+        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Settings</h1>
         {saved && <span className="ml-auto text-xs text-green-600 font-medium">Saved</span>}
       </div>
 
@@ -92,8 +96,8 @@ export function SettingsPage() {
       </Field>
 
       {/* ── Push notifications ─────────────────────────────────────── */}
-      <div className="bg-white rounded-xl border border-gray-100 p-3 space-y-2">
-        <label className="text-xs font-medium text-gray-500">Push notifications</label>
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-3 space-y-2">
+        <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Push notifications</label>
 
         {perm === 'granted' && (
           <div className="flex items-center gap-2 text-sm text-green-700">
@@ -124,7 +128,7 @@ export function SettingsPage() {
           <>
             <Field label="Quiet hours">
               <div className="flex items-center gap-2 mt-1">
-                <label className="flex items-center gap-2 text-sm text-gray-700">
+                <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
                   <input
                     type="checkbox"
                     checked={settings.quietHoursEnabled}
@@ -138,7 +142,7 @@ export function SettingsPage() {
                 <div className="flex items-center gap-2 mt-1">
                   <input type="time" className="input flex-1" value={settings.quietHoursStart}
                     onChange={e => handleChange({ quietHoursStart: e.target.value })} />
-                  <span className="text-gray-400 text-sm">to</span>
+                  <span className="text-gray-400 dark:text-gray-500 text-sm">to</span>
                   <input type="time" className="input flex-1" value={settings.quietHoursEnd}
                     onChange={e => handleChange({ quietHoursEnd: e.target.value })} />
                 </div>
@@ -153,8 +157,8 @@ export function SettingsPage() {
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-100 p-3 space-y-1">
-      <label className="text-xs font-medium text-gray-500">{label}</label>
+    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-3 space-y-1">
+      <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{label}</label>
       {children}
     </div>
   )

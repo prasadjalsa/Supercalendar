@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { newRecord } from '../lib/db'
 import { save_bill } from '../lib/money'
+import { useSettings } from '../hooks/useSettings'
 import type { Bill } from '../lib/types'
 
 interface BillFormProps {
@@ -12,6 +13,7 @@ interface BillFormProps {
 
 export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) {
   const is_edit = !!initial
+  const settings = useSettings()
 
   const [name,         set_name]         = useState(initial?.name ?? '')
   const [amount,       set_amount]       = useState(initial?.amount ?? '')
@@ -62,10 +64,10 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
-        <h2 className="text-base font-semibold text-gray-900">
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-gray-900">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <button onClick={onClose} className="text-sm text-gray-500 dark:text-gray-400 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
           {is_edit ? 'Edit bill' : 'New bill'}
         </h2>
         <button
@@ -81,63 +83,63 @@ export function BillForm({ initial, onSave, onClose, onDelete }: BillFormProps) 
         <div className="p-4 space-y-5">
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Bill name</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Bill name</label>
             <input
               type="text"
               value={name}
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. Electricity"
               autoFocus
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Amount (₹)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Amount ({settings.currencySymbol})</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={amount}
                 onChange={e => set_amount(e.target.value)}
                 placeholder="e.g. 2000"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Due day (1–28)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Due day (1–28)</label>
               <input
                 type="number"
                 value={due_day}
                 onChange={e => set_due_day(e.target.value)}
                 min="1"
                 max="28"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+          <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 rounded-xl px-4 py-3">
             <div>
-              <p className="text-sm font-medium text-gray-700">Estimated amount</p>
-              <p className="text-xs text-gray-400">Amount varies month to month</p>
+              <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Estimated amount</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500">Amount varies month to month</p>
             </div>
             <button
               onClick={() => set_is_estimated(v => !v)}
-              className={`w-11 h-6 rounded-full transition-colors relative ${is_estimated ? 'bg-indigo-600' : 'bg-gray-300'}`}
+              className={`w-11 h-6 rounded-full transition-colors relative ${is_estimated ? 'bg-indigo-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
               <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${is_estimated ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </button>
           </div>
 
-          <div className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+          <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 rounded-xl px-4 py-3">
             <div>
-              <p className="text-sm font-medium text-gray-700">Auto-debit</p>
-              <p className="text-xs text-gray-400">Debited automatically from account</p>
+              <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Auto-debit</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500">Debited automatically from account</p>
             </div>
             <button
               onClick={() => set_auto_debit(v => !v)}
-              className={`w-11 h-6 rounded-full transition-colors relative ${auto_debit ? 'bg-indigo-600' : 'bg-gray-300'}`}
+              className={`w-11 h-6 rounded-full transition-colors relative ${auto_debit ? 'bg-indigo-600' : 'bg-gray-300 dark:bg-gray-600'}`}
             >
               <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${auto_debit ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </button>

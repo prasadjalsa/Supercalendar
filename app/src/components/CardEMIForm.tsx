@@ -3,6 +3,7 @@ import Decimal from 'decimal.js'
 import { newRecord } from '../lib/db'
 import { save_card_emi, save_transaction } from '../lib/money'
 import { card_emi_installment, statement_close_date } from '../lib/finance'
+import { useSettings } from '../hooks/useSettings'
 import type { CardEMI, CreditCard, Transaction } from '../lib/types'
 
 interface CardEMIFormProps {
@@ -16,6 +17,7 @@ interface CardEMIFormProps {
 
 export function CardEMIForm({ transaction, card, initial, onSave, onClose, onDelete }: CardEMIFormProps) {
   const is_edit = !!initial
+  const settings = useSettings()
 
   const start_close = statement_close_date(transaction.date, card.statementDay)
 
@@ -133,10 +135,10 @@ export function CardEMIForm({ transaction, card, initial, onSave, onClose, onDel
     : null
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
-        <h2 className="text-base font-semibold text-gray-900">
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-gray-900">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <button onClick={onClose} className="text-sm text-gray-500 dark:text-gray-400 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
           {is_edit ? 'Edit EMI' : 'Convert to EMI'}
         </h2>
         <button
@@ -155,7 +157,7 @@ export function CardEMIForm({ transaction, card, initial, onSave, onClose, onDel
           <div className="bg-indigo-50 rounded-xl px-4 py-3">
             <p className="text-xs text-indigo-600 font-medium mb-0.5">Original purchase</p>
             <p className="text-sm font-semibold text-indigo-900">
-              {transaction.category ?? transaction.note ?? 'Expense'} · ₹{parseFloat(transaction.amount).toLocaleString('en-IN')}
+              {transaction.category ?? transaction.note ?? 'Expense'} · {settings.currencySymbol}{parseFloat(transaction.amount).toLocaleString('en-IN')}
             </p>
             <p className="text-xs text-indigo-600 mt-0.5">
               Statement closes {close_display}
@@ -163,25 +165,25 @@ export function CardEMIForm({ transaction, card, initial, onSave, onClose, onDel
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">EMI principal (₹)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">EMI principal ({settings.currencySymbol})</label>
             <input
               type="text"
               inputMode="decimal"
               value={principal}
               onChange={e => set_principal(e.target.value)}
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Interest rate type</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Interest rate type</label>
             <div className="flex gap-2">
               {(['flat', 'reducing'] as const).map(rt => (
                 <button
                   key={rt}
                   onClick={() => set_rate_type(rt)}
                   className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${
-                    rate_type === rt ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                    rate_type === rt ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {rt === 'flat' ? 'Flat rate' : 'Reducing balance'}
@@ -191,65 +193,65 @@ export function CardEMIForm({ transaction, card, initial, onSave, onClose, onDel
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Monthly interest rate (%)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Monthly interest rate (%)</label>
             <input
               type="text"
               inputMode="decimal"
               value={interest_rate}
               onChange={e => set_interest_rate(e.target.value)}
               placeholder="e.g. 1.5"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Tenure (months)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Tenure (months)</label>
             <input
               type="number"
               value={tenure}
               onChange={e => set_tenure(e.target.value)}
               min="1"
               placeholder="e.g. 12"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Processing fee (₹)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Processing fee ({settings.currencySymbol})</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={processing_fee}
                 onChange={e => set_processing_fee(e.target.value)}
                 placeholder="0"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">GST on fee (₹)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">GST on fee ({settings.currencySymbol})</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={gst}
                 onChange={e => set_gst(e.target.value)}
                 placeholder="0"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
 
           {/* Live preview */}
           {installment_preview && (
-            <div className="bg-green-50 rounded-xl px-4 py-3 space-y-1">
+            <div className="bg-green-50 dark:bg-green-900/30 rounded-xl px-4 py-3 space-y-1">
               <div className="flex justify-between">
-                <span className="text-sm text-gray-600">Monthly installment</span>
-                <span className="text-sm font-semibold text-green-800">₹{parseFloat(installment_preview).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+                <span className="text-sm text-gray-600 dark:text-gray-300">Monthly installment</span>
+                <span className="text-sm font-semibold text-green-800 dark:text-green-200">{`${settings.currencySymbol}${parseFloat(installment_preview).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}</span>
               </div>
               {total_cost && (
                 <div className="flex justify-between">
-                  <span className="text-xs text-gray-400">Total cost ({tenure} months)</span>
-                  <span className="text-xs text-gray-500">₹{parseFloat(total_cost).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+                  <span className="text-xs text-gray-400 dark:text-gray-500">Total cost ({tenure} months)</span>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">{`${settings.currencySymbol}${parseFloat(total_cost).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`}</span>
                 </div>
               )}
             </div>

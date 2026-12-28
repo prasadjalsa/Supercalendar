@@ -39,18 +39,18 @@ export function SignInPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-1">Welcome back</h1>
-      <p className="text-sm text-gray-500 mb-8">Enter your username and password to unlock your data.</p>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex flex-col items-center justify-center p-6">
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">Welcome back</h1>
+      <p className="text-sm text-gray-500 dark:text-gray-400 mb-8">Enter your username and password to unlock your data.</p>
 
       <form onSubmit={handle_submit} className="w-full max-w-sm space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Username</label>
           <input
             type="text"
             value={username}
             onChange={e => set_username(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm font-mono bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="Your username"
             autoComplete="username"
             autoCapitalize="none"
@@ -61,12 +61,12 @@ export function SignInPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
           <input
             type="password"
             value={password}
             onChange={e => set_password(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="Your password"
             autoComplete="current-password"
             autoFocus={!!username}
@@ -85,13 +85,13 @@ export function SignInPage() {
         </button>
       </form>
 
-      <p className="mt-6 text-sm text-gray-500">
+      <p className="mt-6 text-sm text-gray-500 dark:text-gray-400">
         Forgot your password?{' '}
-        <Link to="/recover" className="text-indigo-600 font-medium">Recover with recovery key</Link>
+        <Link to="/recover" className="text-indigo-600 dark:text-indigo-400 font-medium">Recover with recovery key</Link>
       </p>
-      <p className="mt-3 text-sm text-gray-500">
+      <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
         New here?{' '}
-        <Link to="/signup" className="text-indigo-600 font-medium">Create an account</Link>
+        <Link to="/signup" className="text-indigo-600 dark:text-indigo-400 font-medium">Create an account</Link>
       </p>
     </div>
   )

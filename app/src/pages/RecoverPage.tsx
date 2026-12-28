@@ -53,20 +53,20 @@ export function RecoverPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-1">Recover access</h1>
-      <p className="text-sm text-gray-500 mb-8 text-center max-w-xs">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex flex-col items-center justify-center p-6">
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">Recover access</h1>
+      <p className="text-sm text-gray-500 dark:text-gray-400 mb-8 text-center max-w-xs">
         Enter your username, recovery key, and choose a new password. Works from any device.
       </p>
 
       <form onSubmit={handle_submit} className="w-full max-w-sm space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Username</label>
           <input
             type="text"
             value={username}
             onChange={e => set_username(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm font-mono bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="Your username"
             autoComplete="username"
             autoCapitalize="none"
@@ -76,12 +76,12 @@ export function RecoverPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Recovery key</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Recovery key</label>
           <input
             type="text"
             value={recovery_key}
             onChange={e => set_recovery_key(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm font-mono bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
             autoComplete="off"
             spellCheck={false}
@@ -90,12 +90,12 @@ export function RecoverPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">New password</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">New password</label>
           <input
             type="password"
             value={new_password}
             onChange={e => set_new_password(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="At least 8 characters"
             autoComplete="new-password"
             required
@@ -103,12 +103,12 @@ export function RecoverPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Confirm new password</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Confirm new password</label>
           <input
             type="password"
             value={confirm}
             onChange={e => set_confirm(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="Repeat your new password"
             autoComplete="new-password"
             required
@@ -126,9 +126,9 @@ export function RecoverPage() {
         </button>
       </form>
 
-      <p className="mt-6 text-sm text-gray-500">
+      <p className="mt-6 text-sm text-gray-500 dark:text-gray-400">
         Remember your password?{' '}
-        <Link to="/signin" className="text-indigo-600 font-medium">Sign in</Link>
+        <Link to="/signin" className="text-indigo-600 dark:text-indigo-400 font-medium">Sign in</Link>
       </p>
     </div>
   )

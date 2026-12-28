@@ -117,6 +117,7 @@ export function build_financial_reminders(
   fin_dates: FinancialDate[],
   today: Date,
   days_ahead = 14,
+  currency_symbol = '₹',
 ): UpcomingReminder[] {
   const horizon = new Date(today.getTime() + days_ahead * 86_400_000)
   const result: UpcomingReminder[] = []
@@ -129,7 +130,7 @@ export function build_financial_reminders(
     if (fire_at > today && fire_at <= horizon) {
       const amount = parseFloat(fd.amount)
       const body = amount > 0
-        ? `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })} due on ${fd.date}`
+        ? `${currency_symbol}${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })} due on ${fd.date}`
         : `Due on ${fd.date}`
       result.push({
         event_id: `fin_${fd.kind}_${fd.sourceId}`,

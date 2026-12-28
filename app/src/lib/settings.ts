@@ -42,3 +42,15 @@ export async function shouldShowBackupReminder(): Promise<boolean> {
   const days = (Date.now() - new Date(s.lastBackupAt).getTime()) / 86_400_000
   return days >= s.backupReminderDays
 }
+
+// ── Currency formatting ───────────────────────────────────────────────────────
+
+export function fmt_currency(amount: number, symbol: string, locale = 'en-IN'): string {
+  return `${symbol}${Math.abs(amount).toLocaleString(locale, { maximumFractionDigits: 0 })}`
+}
+
+export function fmt_currency_compact(amount: number, symbol: string, locale = 'en-IN'): string {
+  if (Math.abs(amount) >= 100_000) return `${symbol}${(amount / 100_000).toFixed(1)}L`
+  if (Math.abs(amount) >= 1_000)   return `${symbol}${(amount / 1_000).toFixed(1)}K`
+  return fmt_currency(amount, symbol, locale)
+}

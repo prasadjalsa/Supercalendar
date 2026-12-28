@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { format } from 'date-fns'
 import { newRecord } from '../lib/db'
 import { save_fd } from '../lib/money'
+import { useSettings } from '../hooks/useSettings'
 import type { FD, FdCompounding, FdPayoutOption } from '../lib/types'
 
 interface FDFormProps {
@@ -37,6 +38,7 @@ function initial_tenure_mode(fd?: FD | null): TenureMode {
 export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
   const today_str = format(new Date(), 'yyyy-MM-dd')
   const is_edit = !!initial
+  const settings = useSettings()
 
   const [name,         set_name]         = useState(initial?.name ?? '')
   const [bank,         set_bank]         = useState(initial?.bank ?? '')
@@ -127,10 +129,10 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
   const payout_options: FdPayoutOption[] = ['at_maturity', 'monthly', 'quarterly']
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
-        <h2 className="text-base font-semibold text-gray-900">
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-gray-900">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <button onClick={onClose} className="text-sm text-gray-500 dark:text-gray-400 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
           {is_edit ? 'Edit FD' : 'New FD'}
         </h2>
         <button
@@ -146,61 +148,61 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
         <div className="p-4 space-y-5">
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">FD name</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">FD name</label>
             <input
               type="text"
               value={name}
               onChange={e => set_name(e.target.value)}
               placeholder="e.g. SBI FD 2026"
               autoFocus
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Bank</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Bank</label>
             <input
               type="text"
               value={bank}
               onChange={e => set_bank(e.target.value)}
               placeholder="e.g. SBI"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Principal (₹)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Principal ({settings.currencySymbol})</label>
             <input
               type="text"
               inputMode="decimal"
               value={principal}
               onChange={e => set_principal(e.target.value)}
               placeholder="e.g. 100000"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Annual interest rate (%)</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Annual interest rate (%)</label>
             <input
               type="text"
               inputMode="decimal"
               value={rate}
               onChange={e => set_rate(e.target.value)}
               placeholder="e.g. 7.5"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Compounding</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Compounding</label>
             <div className="flex gap-2 flex-wrap">
               {compounding_options.map(c => (
                 <button
                   key={c}
                   onClick={() => set_compounding(c)}
                   className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                    compounding === c ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                    compounding === c ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {COMPOUNDING_LABELS[c]}
@@ -210,14 +212,14 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Payout</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Payout</label>
             <div className="flex gap-2 flex-wrap">
               {payout_options.map(p => (
                 <button
                   key={p}
                   onClick={() => set_payout(p)}
                   className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                    payout === p ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                    payout === p ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {PAYOUT_LABELS[p]}
@@ -227,14 +229,14 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Tenure specified as</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Tenure specified as</label>
             <div className="flex gap-2">
               {(['months', 'days', 'date'] as TenureMode[]).map(m => (
                 <button
                   key={m}
                   onClick={() => set_tenure_mode(m)}
                   className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                    tenure_mode === m ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                    tenure_mode === m ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {m === 'months' ? 'Months' : m === 'days' ? 'Days' : 'Maturity date'}
@@ -249,7 +251,7 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
                   onChange={e => set_tenure_months(e.target.value)}
                   placeholder="e.g. 12"
                   min="1"
-                  className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               )}
               {tenure_mode === 'days' && (
@@ -259,7 +261,7 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
                   onChange={e => set_tenure_days(e.target.value)}
                   placeholder="e.g. 390"
                   min="1"
-                  className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               )}
               {tenure_mode === 'date' && (
@@ -267,52 +269,52 @@ export function FDForm({ initial, onSave, onClose, onDelete }: FDFormProps) {
                   type="date"
                   value={maturity_date}
                   onChange={e => set_maturity_date(e.target.value)}
-                  className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               )}
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Start date</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Start date</label>
             <input
               type="date"
               value={start_date}
               onChange={e => set_start_date(e.target.value)}
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">TDS rate (%)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">TDS rate (%)</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={tds_rate}
                 onChange={e => set_tds_rate(e.target.value)}
                 placeholder="10"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Premature penalty (%)</label>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Premature penalty (%)</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={penalty}
                 onChange={e => set_penalty(e.target.value)}
                 placeholder="1"
-                className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
 
           <div className="flex items-center justify-between py-1">
-            <span className="text-sm text-gray-700">Auto-renew at maturity</span>
+            <span className="text-sm text-gray-700 dark:text-gray-300">Auto-renew at maturity</span>
             <button
               onClick={() => set_auto_renew(v => !v)}
-              className={`w-11 h-6 rounded-full transition-colors ${auto_renew ? 'bg-indigo-600' : 'bg-gray-200'} relative`}
+              className={`w-11 h-6 rounded-full transition-colors ${auto_renew ? 'bg-indigo-600' : 'bg-gray-200 dark:bg-gray-600'} relative`}
             >
               <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${auto_renew ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </button>

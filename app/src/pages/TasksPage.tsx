@@ -25,6 +25,7 @@ export function TasksPage() {
   const [today_logs,    set_today_logs]    = useState<Record<string, TaskLog>>({})
   const [all_logs,      set_all_logs]      = useState<Record<string, TaskLog[]>>({})
   const [loading,       set_loading]       = useState(true)
+  const [load_error,    set_load_error]    = useState<string | null>(null)
   const [saving,        set_saving]        = useState<string | null>(null)
   const [show_form,     set_show_form]     = useState(false)
   const [editing_task,  set_editing_task]  = useState<Task | null>(null)
@@ -33,6 +34,7 @@ export function TasksPage() {
 
   async function load_data() {
     set_loading(true)
+    set_load_error(null)
     try {
       const loaded = await list_tasks()
       set_tasks(loaded)
@@ -53,6 +55,8 @@ export function TasksPage() {
         a_logs[task.id] = logs.filter(l => l.date >= since)
       }
       set_all_logs(a_logs)
+    } catch (e) {
+      set_load_error(e instanceof Error ? e.message : 'Failed to load tasks.')
     } finally {
       set_loading(false)
     }
@@ -103,7 +107,7 @@ export function TasksPage() {
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="px-4 pt-4 pb-2 flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-gray-900">Tasks</h1>
+        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Tasks</h1>
         <button
           onClick={() => { set_editing_task(null); set_show_form(true) }}
           className="text-sm font-semibold text-indigo-600"
@@ -111,6 +115,13 @@ export function TasksPage() {
           + Add
         </button>
       </div>
+
+      {load_error && (
+        <div className="mx-4 my-2 p-3 bg-red-50 dark:bg-red-900/30 rounded-xl flex items-center justify-between gap-3">
+          <p className="text-xs text-red-600 dark:text-red-400">{load_error}</p>
+          <button onClick={() => void load_data()} className="text-xs text-red-600 dark:text-red-400 font-medium underline shrink-0">Retry</button>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex-1 flex items-center justify-center">
@@ -121,7 +132,7 @@ export function TasksPage() {
 
           {/* Today section */}
           <section>
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Today</p>
+            <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-2">Today</p>
             {due_today.length === 0 ? (
               <p className="text-sm text-gray-400 py-4 text-center">Nothing due today.</p>
             ) : (
@@ -135,20 +146,20 @@ export function TasksPage() {
                   return (
                     <div
                       key={task.id}
-                      className={`bg-white rounded-2xl border p-4 shadow-sm flex items-center gap-3
-                        ${is_done ? 'border-green-200 bg-green-50' : is_skip ? 'border-gray-200 opacity-60' : 'border-gray-100'}`}
+                      className={`bg-white dark:bg-gray-800 rounded-2xl border p-4 shadow-sm flex items-center gap-3
+                        ${is_done ? 'border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20' : is_skip ? 'border-gray-200 dark:border-gray-700 opacity-60' : 'border-gray-100 dark:border-gray-700'}`}
                     >
                       {/* Priority dot */}
                       <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${PRIORITY_DOT[task.priority]}`} />
 
                       {/* Task info */}
                       <div className="flex-1 min-w-0">
-                        <p className={`text-sm font-medium ${is_done ? 'line-through text-gray-400' : 'text-gray-900'}`}>
+                        <p className={`text-sm font-medium ${is_done ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white'}`}>
                           {task.title}
                         </p>
                         <div className="flex items-center gap-2 mt-0.5">
                           {task.time && (
-                            <span className="text-xs text-gray-400">{task.time}</span>
+                            <span className="text-xs text-gray-400 dark:text-gray-500">{task.time}</span>
                           )}
                           {streak > 0 && (
                             <span className="text-xs text-orange-500 font-medium">🔥 {streak}</span>
@@ -159,7 +170,7 @@ export function TasksPage() {
                       {/* Actions */}
                       {log ? (
                         <span className={`text-xs font-semibold px-2 py-1 rounded-lg flex-shrink-0
-                          ${is_done ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                          ${is_done ? 'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'}`}>
                           {is_done ? 'Done ✓' : 'Skipped'}
                         </span>
                       ) : (
@@ -174,7 +185,7 @@ export function TasksPage() {
                           <button
                             onClick={() => handle_log(task, 'skipped')}
                             disabled={saving === task.id}
-                            className="text-xs font-semibold text-gray-600 bg-gray-100 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
+                            className="text-xs font-semibold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
                           >
                             Skip
                           </button>
@@ -189,7 +200,7 @@ export function TasksPage() {
 
           {/* All tasks section */}
           <section>
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">All tasks</p>
+            <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-2">All tasks</p>
             {active_tasks.length === 0 ? (
               <div className="text-center py-8 space-y-2">
                 <p className="text-gray-400 text-sm">No tasks yet.</p>
@@ -203,17 +214,17 @@ export function TasksPage() {
                     <button
                       key={task.id}
                       onClick={() => { set_editing_task(task); set_show_form(true) }}
-                      className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-4 text-left flex items-center gap-3"
+                      className="w-full bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4 text-left flex items-center gap-3"
                     >
                       <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${PRIORITY_DOT[task.priority]}`} />
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900">{task.title}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">{repeat_description(task.rruleString)}</p>
+                        <p className="text-sm font-medium text-gray-900 dark:text-white">{task.title}</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{repeat_description(task.rruleString)}</p>
                       </div>
                       {streak > 0 && (
                         <span className="text-xs text-orange-500 font-medium flex-shrink-0">🔥 {streak}</span>
                       )}
-                      <svg className="w-4 h-4 text-gray-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-4 h-4 text-gray-300 dark:text-gray-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path d="M9 18l6-6-6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                       </svg>
                     </button>

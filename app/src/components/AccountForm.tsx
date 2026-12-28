@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { format } from 'date-fns'
 import { newRecord } from '../lib/db'
 import { save_account } from '../lib/money'
+import { useSettings } from '../hooks/useSettings'
 import type { Account, CreditCard, AccountType } from '../lib/types'
 
 interface AccountFormProps {
@@ -20,6 +21,7 @@ const TYPE_LABELS: Record<AccountType, string> = {
 export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormProps) {
   const today_str = format(new Date(), 'yyyy-MM-dd')
   const is_edit = !!initial
+  const settings = useSettings()
 
   const [acct_type,     set_acct_type]     = useState<AccountType>(initial?.type ?? 'bank')
   const [name,          set_name]          = useState(initial?.name ?? '')
@@ -99,10 +101,10 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <button onClick={onClose} className="text-sm text-gray-500 font-medium">Cancel</button>
-        <h2 className="text-base font-semibold text-gray-900">
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-gray-900">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <button onClick={onClose} className="text-sm text-gray-500 dark:text-gray-400 font-medium">Cancel</button>
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">
           {is_edit ? 'Edit account' : 'New account'}
         </h2>
         <button
@@ -118,14 +120,14 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
         <div className="p-4 space-y-5">
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-2">Account type</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Account type</label>
             <div className="flex gap-2 flex-wrap">
               {(Object.entries(TYPE_LABELS) as [AccountType, string][]).map(([t, label]) => (
                 <button
                   key={t}
                   onClick={() => { set_acct_type(t); set_error('') }}
                   className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                    acct_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'
+                    acct_type === t ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
                   }`}
                 >
                   {label}
@@ -135,20 +137,20 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Name</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Name</label>
             <input
               type="text"
               value={name}
               onChange={e => set_name(e.target.value)}
               placeholder={is_cc ? 'e.g. HDFC Regalia' : 'e.g. SBI Savings'}
               autoFocus
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1">
-              {is_cc ? 'Current outstanding (₹)' : 'Current balance (₹)'}
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
+              {is_cc ? `Current outstanding (${settings.currencySymbol})` : `Current balance (${settings.currencySymbol})`}
             </label>
             <input
               type="text"
@@ -156,61 +158,61 @@ export function AccountForm({ initial, onSave, onClose, onDelete }: AccountFormP
               value={balance}
               onChange={e => set_balance(e.target.value)}
               placeholder="0"
-              className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {is_cc && (
-              <p className="text-xs text-gray-400 mt-1">Total amount currently owed on this card.</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Total amount currently owed on this card.</p>
             )}
           </div>
 
           {is_cc && (
             <>
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Credit limit (₹)</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Credit limit ({settings.currencySymbol})</label>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={credit_limit}
                   onChange={e => set_credit_limit(e.target.value)}
                   placeholder="e.g. 100000"
-                  className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Statement close day (1–28)</label>
+                  <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Statement close day (1–28)</label>
                   <input
                     type="number"
                     value={statement_day}
                     onChange={e => set_statement_day(e.target.value)}
                     min="1"
                     max="28"
-                    className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Days after close to due date</label>
+                  <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Days after close to due date</label>
                   <input
                     type="number"
                     value={due_day}
                     onChange={e => set_due_day(e.target.value)}
                     min="1"
                     max="30"
-                    className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Monthly interest rate (%)</label>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Monthly interest rate (%)</label>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={interest_rate}
                   onChange={e => set_interest_rate(e.target.value)}
                   placeholder="e.g. 3.5"
-                  className="w-full text-base border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-500 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </>

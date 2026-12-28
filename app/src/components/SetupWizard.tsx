@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { saveSettings } from '../lib/settings'
 import { list_accounts, delete_account, list_loans, delete_loan, list_fds, delete_fd, list_rds, delete_rd } from '../lib/money'
+import { useSettings } from '../hooks/useSettings'
 import { AccountForm } from './AccountForm'
 import { LoanForm } from './LoanForm'
 import { FDForm } from './FDForm'
@@ -33,6 +34,7 @@ const TOTAL_STEPS = STEPS.length  // 7 (index 0–6)
 
 export function SetupWizard({ onDone }: SetupWizardProps) {
   const [step, set_step] = useState(0)
+  const settings = useSettings()
   const [form_open, set_form_open] = useState<FormOpen>(null)
   const [accounts, set_accounts] = useState<(Account | CreditCard)[]>([])
   const [loans, set_loans] = useState<Loan[]>([])
@@ -136,14 +138,14 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
   const credit_cards  = accounts.filter(a => a.type === 'credit_card') as CreditCard[]
 
   return (
-    <div className="fixed inset-0 z-50 bg-white flex flex-col">
+    <div className="fixed inset-0 z-50 bg-white dark:bg-gray-900 flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <div className="text-sm font-medium text-gray-500">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+        <div className="text-sm font-medium text-gray-500 dark:text-gray-400">
           {step > 0 && step < TOTAL_STEPS - 1 ? `${step} of ${TOTAL_STEPS - 2}` : ''}
         </div>
-        <h2 className="text-base font-semibold text-gray-900">{STEPS[step].title}</h2>
-        <button onClick={handle_skip_all} className="text-sm text-gray-400">
+        <h2 className="text-base font-semibold text-gray-900 dark:text-white">{STEPS[step].title}</h2>
+        <button onClick={handle_skip_all} className="text-sm text-gray-400 dark:text-gray-500">
           Skip all
         </button>
       </div>
@@ -154,7 +156,7 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
           {Array.from({ length: TOTAL_STEPS - 2 }, (_, i) => (
             <span
               key={i}
-              className={`w-1.5 h-1.5 rounded-full ${i + 1 === step ? 'bg-indigo-600' : i + 1 < step ? 'bg-indigo-300' : 'bg-gray-200'}`}
+              className={`w-1.5 h-1.5 rounded-full ${i + 1 === step ? 'bg-indigo-600' : i + 1 < step ? 'bg-indigo-300' : 'bg-gray-200 dark:bg-gray-700'}`}
             />
           ))}
         </div>
@@ -162,16 +164,16 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
 
       {/* Step content */}
       <div className="flex-1 overflow-y-auto px-4 py-5">
-        <p className="text-sm text-gray-500 mb-6">{STEPS[step].subtitle}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">{STEPS[step].subtitle}</p>
 
         {/* Step 0: Welcome */}
         {step === 0 && (
           <div className="space-y-4">
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
               In a few steps, you'll add your bank accounts, credit cards, loans, FDs, and RDs.
               This takes about 5 minutes and can be skipped at any step.
             </p>
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
               All data stays on your device and is encrypted — nothing is shared.
             </p>
           </div>
@@ -181,10 +183,10 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
         {step === 1 && (
           <div className="space-y-3">
             {bank_accounts.map(a => (
-              <div key={a.id} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+              <div key={a.id} className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 rounded-xl px-4 py-3">
                 <div>
-                  <p className="text-sm font-medium text-gray-800">{a.name}</p>
-                  <p className="text-xs text-gray-400 capitalize">{a.type}</p>
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{a.name}</p>
+                  <p className="text-xs text-gray-400 dark:text-gray-500 capitalize">{a.type}</p>
                 </div>
                 <button
                   onClick={() => set_form_open({ kind: 'account_bank', initial: a })}
@@ -196,7 +198,7 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
             ))}
             <button
               onClick={() => set_form_open({ kind: 'account_bank', initial: null })}
-              className="w-full py-3 border-2 border-dashed border-gray-200 rounded-xl text-sm text-indigo-600 font-medium"
+              className="w-full py-3 border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl text-sm text-indigo-600 font-medium"
             >
               + Add account
             </button>
@@ -207,10 +209,10 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
         {step === 2 && (
           <div className="space-y-3">
             {credit_cards.map(c => (
-              <div key={c.id} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+              <div key={c.id} className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 rounded-xl px-4 py-3">
                 <div>
-                  <p className="text-sm font-medium text-gray-800">{c.name}</p>
-                  <p className="text-xs text-gray-400">Limit ₹{parseInt(c.creditLimit).toLocaleString('en-IN')}</p>
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{c.name}</p>
+                  <p className="text-xs text-gray-400 dark:text-gray-500">Limit {settings.currencySymbol}{parseInt(c.creditLimit).toLocaleString('en-IN')}</p>
                 </div>
                 <button
                   onClick={() => set_form_open({ kind: 'account_card', initial: c })}
@@ -222,7 +224,7 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
             ))}
             <button
               onClick={() => set_form_open({ kind: 'account_card', initial: null })}
-              className="w-full py-3 border-2 border-dashed border-gray-200 rounded-xl text-sm text-indigo-600 font-medium"
+              className="w-full py-3 border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl text-sm text-indigo-600 font-medium"
             >
               + Add credit card
             </button>
@@ -233,10 +235,10 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
         {step === 3 && (
           <div className="space-y-3">
             {loans.map(l => (
-              <div key={l.id} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+              <div key={l.id} className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 rounded-xl px-4 py-3">
                 <div>
-                  <p className="text-sm font-medium text-gray-800">{l.name}</p>
-                  <p className="text-xs text-gray-400">{l.lender} · ₹{parseInt(l.emiAmount).toLocaleString('en-IN')}/mo</p>
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{l.name}</p>
+                  <p className="text-xs text-gray-400 dark:text-gray-500">{l.lender} · {settings.currencySymbol}{parseInt(l.emiAmount).toLocaleString('en-IN')}/mo</p>
                 </div>
                 <button
                   onClick={() => set_form_open({ kind: 'loan', initial: l })}
@@ -248,7 +250,7 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
             ))}
             <button
               onClick={() => set_form_open({ kind: 'loan', initial: null })}
-              className="w-full py-3 border-2 border-dashed border-gray-200 rounded-xl text-sm text-indigo-600 font-medium"
+              className="w-full py-3 border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl text-sm text-indigo-600 font-medium"
             >
               + Add loan
             </button>
@@ -259,10 +261,10 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
         {step === 4 && (
           <div className="space-y-3">
             {fds.map(f => (
-              <div key={f.id} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+              <div key={f.id} className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 rounded-xl px-4 py-3">
                 <div>
-                  <p className="text-sm font-medium text-gray-800">{f.name}</p>
-                  <p className="text-xs text-gray-400">{f.bank} · ₹{parseInt(f.principal).toLocaleString('en-IN')}</p>
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{f.name}</p>
+                  <p className="text-xs text-gray-400 dark:text-gray-500">{f.bank} · {settings.currencySymbol}{parseInt(f.principal).toLocaleString('en-IN')}</p>
                 </div>
                 <button
                   onClick={() => set_form_open({ kind: 'fd', initial: f })}
@@ -274,7 +276,7 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
             ))}
             <button
               onClick={() => set_form_open({ kind: 'fd', initial: null })}
-              className="w-full py-3 border-2 border-dashed border-gray-200 rounded-xl text-sm text-indigo-600 font-medium"
+              className="w-full py-3 border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl text-sm text-indigo-600 font-medium"
             >
               + Add FD
             </button>
@@ -285,10 +287,10 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
         {step === 5 && (
           <div className="space-y-3">
             {rds.map(r => (
-              <div key={r.id} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+              <div key={r.id} className="flex items-center justify-between bg-gray-50 dark:bg-gray-800 rounded-xl px-4 py-3">
                 <div>
-                  <p className="text-sm font-medium text-gray-800">{r.name}</p>
-                  <p className="text-xs text-gray-400">{r.bank} · ₹{parseInt(r.monthlyInstallment).toLocaleString('en-IN')}/mo</p>
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{r.name}</p>
+                  <p className="text-xs text-gray-400 dark:text-gray-500">{r.bank} · {settings.currencySymbol}{parseInt(r.monthlyInstallment).toLocaleString('en-IN')}/mo</p>
                 </div>
                 <button
                   onClick={() => set_form_open({ kind: 'rd', initial: r })}
@@ -300,7 +302,7 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
             ))}
             <button
               onClick={() => set_form_open({ kind: 'rd', initial: null })}
-              className="w-full py-3 border-2 border-dashed border-gray-200 rounded-xl text-sm text-indigo-600 font-medium"
+              className="w-full py-3 border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl text-sm text-indigo-600 font-medium"
             >
               + Add RD
             </button>
@@ -310,13 +312,13 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
         {/* Step 6: Done */}
         {step === TOTAL_STEPS - 1 && (
           <div className="space-y-4">
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
               You've added {accounts.length} account{accounts.length !== 1 ? 's' : ''},
               {' '}{loans.length} loan{loans.length !== 1 ? 's' : ''},
               {' '}{fds.length} FD{fds.length !== 1 ? 's' : ''}, and
               {' '}{rds.length} RD{rds.length !== 1 ? 's' : ''}.
             </p>
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
               You can add or edit these anytime from the Finance section in your profile.
             </p>
           </div>
@@ -324,11 +326,11 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
       </div>
 
       {/* Footer navigation */}
-      <div className="px-4 py-4 border-t border-gray-100 flex gap-3">
+      <div className="px-4 py-4 border-t border-gray-100 dark:border-gray-700 flex gap-3">
         {step > 0 && step < TOTAL_STEPS - 1 && (
           <button
             onClick={prev_step}
-            className="flex-1 py-3 rounded-xl text-sm font-medium bg-gray-100 text-gray-700"
+            className="flex-1 py-3 rounded-xl text-sm font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300"
           >
             Back
           </button>
@@ -344,7 +346,7 @@ export function SetupWizard({ onDone }: SetupWizardProps) {
       {/* Skip this step (steps 1–5) */}
       {step > 0 && step < TOTAL_STEPS - 1 && (
         <div className="pb-4 text-center">
-          <button onClick={next_step} className="text-sm text-gray-400">
+          <button onClick={next_step} className="text-sm text-gray-400 dark:text-gray-500">
             Skip this step
           </button>
         </div>

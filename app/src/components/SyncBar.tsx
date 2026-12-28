@@ -17,7 +17,7 @@ export function SyncBar({ status }: { status: SyncStatus }) {
 
   if (!is_online) {
     return (
-      <div className="text-center py-1 text-xs text-gray-500 bg-gray-100">
+      <div className="text-center py-1 text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800">
         Offline — changes saved locally
       </div>
     )

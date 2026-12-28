@@ -8,12 +8,11 @@ import {
 import { statement_close_date, card_due_date } from '../lib/finance'
 import { AccountForm } from '../components/AccountForm'
 import type { Account, CreditCard, CardEMI } from '../lib/types'
-
-function fmt_inr(amount: number): string {
-  return `₹${Math.abs(amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
-}
+import { fmt_currency } from '../lib/settings'
+import { useSettings } from '../hooks/useSettings'
 
 export function MoneyPage() {
+  const settings = useSettings()
   const today_str = format(new Date(), 'yyyy-MM-dd')
   const refresh_key = useSyncRefresh()
 
@@ -128,7 +127,7 @@ export function MoneyPage() {
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 pt-4 pb-2 flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-gray-900">Money</h1>
+        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">Money</h1>
         <button
           onClick={() => { set_editing_account(null); set_show_account_form(true) }}
           className="text-sm font-semibold text-indigo-600"
@@ -145,8 +144,8 @@ export function MoneyPage() {
         <div className="flex-1 overflow-y-auto px-4 py-2 space-y-3">
           {accounts.length === 0 ? (
             <div className="text-center py-16 space-y-3">
-              <p className="text-gray-400 text-sm">No accounts added yet.</p>
-              <p className="text-gray-400 text-xs">Add your bank accounts and credit cards to get started.</p>
+              <p className="text-gray-400 dark:text-gray-500 text-sm">No accounts added yet.</p>
+              <p className="text-gray-400 dark:text-gray-500 text-xs">Add your bank accounts and credit cards to get started.</p>
             </div>
           ) : (
             accounts.map(account => {
@@ -174,7 +173,7 @@ export function MoneyPage() {
                 const active_emis = card_emis.filter(e => e.cardId === account.id && e.status === 'active')
 
                 return (
-                  <div key={account.id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                  <div key={account.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
                     {/* Card header */}
                     <button
                       onClick={() => set_expanded_card_id(is_expanded ? null : account.id)}
@@ -182,56 +181,56 @@ export function MoneyPage() {
                     >
                       <div className="flex items-start justify-between">
                         <div>
-                          <p className="text-sm font-semibold text-gray-900">{account.name}</p>
-                          <p className="text-xs text-gray-400 mt-0.5">
+                          <p className="text-sm font-semibold text-gray-900 dark:text-white">{account.name}</p>
+                          <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
                             {billed_remaining > 0 ? `Bill due ${bill_due}` : 'Credit card'}
                           </p>
                         </div>
                         <div className="text-right flex items-center gap-2">
                           <div>
                             <p className={`text-lg font-bold ${bal > 0 ? 'text-orange-600' : 'text-green-600'}`}>
-                              {bal > 0 ? `${fmt_inr(bal)} owed` : 'No outstanding'}
+                            {bal > 0 ? `${fmt_currency(bal, settings.currencySymbol)} owed` : 'No outstanding'}
                             </p>
                             {cc.creditLimit && (
-                              <p className="text-xs text-gray-400">
-                                Limit {fmt_inr(parseFloat(cc.creditLimit))}
+                              <p className="text-xs text-gray-400 dark:text-gray-500">
+                                Limit {fmt_currency(parseFloat(cc.creditLimit), settings.currencySymbol)}
                               </p>
                             )}
                           </div>
-                          <span className="text-gray-400 text-sm">{is_expanded ? '▲' : '▼'}</span>
+                          <span className="text-gray-400 dark:text-gray-500 text-sm">{is_expanded ? '▲' : '▼'}</span>
                         </div>
                       </div>
                     </button>
 
                     {/* Expanded detail */}
                     {is_expanded && (
-                      <div className="border-t border-gray-100 px-4 py-3 space-y-4 bg-gray-50">
+                      <div className="border-t border-gray-100 dark:border-gray-700 px-4 py-3 space-y-4 bg-gray-50 dark:bg-gray-700">
 
                         {/* Last statement */}
                         {stmt_is_current ? (
-                          <div className="bg-white rounded-xl px-3 py-2.5 space-y-2">
+                          <div className="bg-white dark:bg-gray-800 rounded-xl px-3 py-2.5 space-y-2">
                             <div className="flex items-center justify-between">
                               <div>
-                                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Last statement</p>
-                                <p className="text-xs text-gray-400 mt-0.5">Due {bill_due}</p>
+                                <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Last statement</p>
+                                <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Due {bill_due}</p>
                               </div>
                               <div className="flex items-center gap-2">
                                 <p className={`text-sm font-bold ${billed_remaining > 0 ? 'text-orange-600' : 'text-green-600'}`}>
-                                  {billed_remaining > 0 ? `${fmt_inr(billed_remaining)} remaining` : 'Paid ✓'}
+                                  {billed_remaining > 0 ? `${fmt_currency(billed_remaining, settings.currencySymbol)} remaining` : 'Paid ✓'}
                                 </p>
                                 <button
                                   onClick={() => {
                                     set_stmt_input(prev => ({ ...prev, [cc.id]: cc.lastStatementAmount ?? '' }))
                                     set_editing_stmt_id(cc.id)
                                   }}
-                                  className="text-xs text-gray-400 hover:text-gray-600"
+                                  className="text-xs text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300"
                                 >
                                   Edit
                                 </button>
                               </div>
                             </div>
                             {billed_paid > 0 && billed_remaining > 0 && (
-                              <p className="text-xs text-gray-400">{fmt_inr(billed_paid)} paid of {fmt_inr(billed_amount)}</p>
+                              <p className="text-xs text-gray-400 dark:text-gray-500">{fmt_currency(billed_paid, settings.currencySymbol)} paid of {fmt_currency(billed_amount, settings.currencySymbol)}</p>
                             )}
                             {/* Inline bill amount editor */}
                             {editing_stmt_id === cc.id && (
@@ -241,20 +240,20 @@ export function MoneyPage() {
                                   inputMode="decimal"
                                   value={stmt_input[cc.id] ?? ''}
                                   onChange={e => set_stmt_input(prev => ({ ...prev, [cc.id]: e.target.value }))}
-                                  placeholder="Bill amount (₹)"
-                                  className="flex-1 text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                                  placeholder={`Bill amount (${settings.currencySymbol})`}
+                                  className="flex-1 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
                                   autoFocus
                                 />
                                 <button
                                   onClick={() => handle_edit_statement(cc)}
                                   disabled={pay_saving === cc.id}
-                                  className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
+                                  className="text-xs font-semibold text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
                                 >
                                   Save
                                 </button>
                                 <button
                                   onClick={() => set_editing_stmt_id(null)}
-                                  className="text-xs text-gray-400 px-1"
+                                  className="text-xs text-gray-400 dark:text-gray-500 px-1"
                                 >
                                   Cancel
                                 </button>
@@ -267,20 +266,20 @@ export function MoneyPage() {
                                   inputMode="decimal"
                                   value={pay_input[cc.id] ?? ''}
                                   onChange={e => set_pay_input(prev => ({ ...prev, [cc.id]: e.target.value }))}
-                                  placeholder={`Partial (₹)`}
-                                  className="flex-1 text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                                  placeholder={`Partial (${settings.currencySymbol})`}
+                                  className="flex-1 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
                                 />
                                 <button
                                   onClick={() => handle_pay(cc, bal, false)}
                                   disabled={pay_saving === cc.id}
-                                  className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
+                                  className="text-xs font-semibold text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
                                 >
                                   Pay
                                 </button>
                                 <button
                                   onClick={() => handle_pay(cc, bal, true)}
                                   disabled={pay_saving === cc.id}
-                                  className="text-xs font-semibold text-green-700 bg-green-50 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
+                                  className="text-xs font-semibold text-green-700 bg-green-50 dark:bg-green-900/20 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
                                 >
                                   Pay full
                                 </button>
@@ -289,7 +288,7 @@ export function MoneyPage() {
                           </div>
                         ) : (
                           /* Prompt to enter new statement amount */
-                          <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 space-y-2">
+                          <div className="bg-amber-50 dark:bg-amber-900/30 border border-amber-200 rounded-xl px-3 py-2.5 space-y-2">
                             <p className="text-xs font-semibold text-amber-700">Enter last statement amount</p>
                             <p className="text-xs text-amber-600">Statement closed {last_close} · due {bill_due}</p>
                             <div className="flex gap-2 items-center">
@@ -298,13 +297,13 @@ export function MoneyPage() {
                                 inputMode="decimal"
                                 value={stmt_input[cc.id] ?? ''}
                                 onChange={e => set_stmt_input(prev => ({ ...prev, [cc.id]: e.target.value }))}
-                                placeholder="Bill amount (₹)"
-                                className="flex-1 text-sm border border-amber-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white"
+                                placeholder={`Bill amount (${settings.currencySymbol})`}
+                                className="flex-1 text-sm border border-amber-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white dark:bg-gray-800 dark:text-white dark:placeholder-gray-500"
                               />
                               <button
                                 onClick={() => handle_set_statement(cc, last_close)}
                                 disabled={pay_saving === cc.id}
-                                className="text-xs font-semibold text-amber-700 bg-amber-100 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
+                                className="text-xs font-semibold text-amber-700 bg-amber-100 dark:bg-amber-900/30 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
                               >
                                 Set
                               </button>
@@ -313,13 +312,13 @@ export function MoneyPage() {
                         )}
 
                         {/* Current cycle (unbilled) */}
-                        <div className="flex items-center justify-between bg-white rounded-xl px-3 py-2.5">
+                        <div className="flex items-center justify-between bg-white dark:bg-gray-800 rounded-xl px-3 py-2.5">
                           <div>
-                            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Current cycle</p>
-                            <p className="text-xs text-gray-400 mt-0.5">Closes {current_cycle_close}</p>
+                            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Current cycle</p>
+                            <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Closes {current_cycle_close}</p>
                           </div>
-                          <p className={`text-sm font-bold ${unbilled_amount > 0 ? 'text-red-600' : 'text-gray-400'}`}>
-                            {unbilled_amount > 0 ? fmt_inr(unbilled_amount) : 'Nil'}
+                          <p className={`text-sm font-bold ${unbilled_amount > 0 ? 'text-red-600' : 'text-gray-400 dark:text-gray-500'}`}>
+                            {unbilled_amount > 0 ? fmt_currency(unbilled_amount, settings.currencySymbol) : 'Nil'}
                           </p>
                         </div>
 
@@ -327,12 +326,12 @@ export function MoneyPage() {
                         {limit_num > 0 && (
                           <div>
                             <div className="flex justify-between text-xs mb-1">
-                              <span className="text-gray-500">Available limit</span>
+                              <span className="text-gray-500 dark:text-gray-400">Available limit</span>
                               <span className={`font-medium ${util_pct >= 80 ? 'text-red-600' : util_pct >= 30 ? 'text-amber-600' : 'text-green-700'}`}>
-                                {fmt_inr(available)} ({Math.round(util_pct)}% used)
+                                {fmt_currency(available, settings.currencySymbol)} ({Math.round(util_pct)}% used)
                               </span>
                             </div>
-                            <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                            <div className="h-1.5 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">
                               <div
                                 className={`h-full rounded-full ${util_pct >= 80 ? 'bg-red-500' : util_pct >= 30 ? 'bg-amber-400' : 'bg-green-500'}`}
                                 style={{ width: `${Math.min(100, util_pct)}%` }}
@@ -344,13 +343,13 @@ export function MoneyPage() {
                         {/* Active CardEMIs */}
                         {active_emis.length > 0 && (
                           <div>
-                            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Active EMIs</p>
+                            <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-2">Active EMIs</p>
                             <div className="space-y-1">
                               {active_emis.map(emi => (
-                                <div key={emi.id} className="flex items-center justify-between bg-white rounded-xl px-3 py-2.5">
-                                  <p className="text-sm text-gray-700">EMI · {emi.tenureMonths} months</p>
-                                  <span className="text-sm font-semibold text-gray-700">
-                                    {fmt_inr(parseFloat(emi.installmentAmount))}/mo
+                                <div key={emi.id} className="flex items-center justify-between bg-white dark:bg-gray-800 rounded-xl px-3 py-2.5">
+                                  <p className="text-sm text-gray-700 dark:text-gray-200">EMI · {emi.tenureMonths} months</p>
+                                  <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+                                    {fmt_currency(parseFloat(emi.installmentAmount), settings.currencySymbol)}/mo
                                   </span>
                                 </div>
                               ))}
@@ -361,7 +360,7 @@ export function MoneyPage() {
                         {/* Edit button */}
                         <button
                           onClick={() => { set_editing_account(cc); set_show_account_form(true) }}
-                          className="w-full py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 rounded-xl"
+                          className="w-full py-2 text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl"
                         >
                           Edit card details
                         </button>
@@ -376,15 +375,15 @@ export function MoneyPage() {
                 <button
                   key={account.id}
                   onClick={() => { set_editing_account(account); set_show_account_form(true) }}
-                  className="w-full bg-white rounded-2xl shadow-sm border border-gray-100 p-4 text-left"
+                  className="w-full bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 text-left"
                 >
                   <div className="flex items-start justify-between">
                     <div>
-                      <p className="text-sm font-semibold text-gray-900">{account.name}</p>
-                      <p className="text-xs text-gray-400 capitalize mt-0.5">{account.type}</p>
+                      <p className="text-sm font-semibold text-gray-900 dark:text-white">{account.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500 capitalize mt-0.5">{account.type}</p>
                     </div>
                     <p className={`text-lg font-bold ${bal >= 0 ? 'text-green-700' : 'text-red-600'}`}>
-                      {fmt_inr(bal)}
+                      {fmt_currency(bal, settings.currencySymbol)}
                     </p>
                   </div>
                 </button>
