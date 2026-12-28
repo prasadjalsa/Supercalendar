@@ -77,6 +77,35 @@ const RECURRING_KINDS = new Set<FinancialDateKind>([
   'loan_emi', 'rd_debit', 'card_due', 'card_statement', 'card_emi', 'bill_due', 'sip', 'income',
 ])
 
+// Per-kind color tokens — hex for inline dots, Tailwind strings for cards/borders.
+// All class strings must be complete so Tailwind's purge keeps them.
+interface KindColors { hex: string; bg: string; border: string; text: string; border_l: string; dot: string }
+const FIN_KIND_COLORS: Partial<Record<string, KindColors>> = {
+  // Payments due — red family (action required)
+  card_due:            { hex: '#ef4444', bg: 'bg-red-50',     border: 'border-red-100',     text: 'text-red-700',    border_l: 'border-l-red-400',    dot: 'bg-red-400' },
+  loan_emi:            { hex: '#f43f5e', bg: 'bg-rose-50',    border: 'border-rose-100',    text: 'text-rose-700',   border_l: 'border-l-rose-400',   dot: 'bg-rose-400' },
+  card_emi:            { hex: '#f43f5e', bg: 'bg-rose-50',    border: 'border-rose-100',    text: 'text-rose-700',   border_l: 'border-l-rose-400',   dot: 'bg-rose-400' },
+  bill_due:            { hex: '#ec4899', bg: 'bg-pink-50',    border: 'border-pink-100',    text: 'text-pink-700',   border_l: 'border-l-pink-400',   dot: 'bg-pink-400' },
+  // Savings debits — orange/amber
+  rd_debit:            { hex: '#f97316', bg: 'bg-orange-50',  border: 'border-orange-100',  text: 'text-orange-700', border_l: 'border-l-orange-400', dot: 'bg-orange-400' },
+  card_statement:      { hex: '#f59e0b', bg: 'bg-amber-50',   border: 'border-amber-100',   text: 'text-amber-700',  border_l: 'border-l-amber-400',  dot: 'bg-amber-400' },
+  yearly_expense:      { hex: '#f97316', bg: 'bg-orange-50',  border: 'border-orange-100',  text: 'text-orange-700', border_l: 'border-l-orange-400', dot: 'bg-orange-400' },
+  // Investments — indigo/purple
+  sip:                 { hex: '#6366f1', bg: 'bg-indigo-50',  border: 'border-indigo-100',  text: 'text-indigo-700', border_l: 'border-l-indigo-400', dot: 'bg-indigo-400' },
+  subscription_renewal:{ hex: '#a855f7', bg: 'bg-purple-50',  border: 'border-purple-100',  text: 'text-purple-700', border_l: 'border-l-purple-400', dot: 'bg-purple-400' },
+  insurance_premium:   { hex: '#06b6d4', bg: 'bg-cyan-50',    border: 'border-cyan-100',    text: 'text-cyan-700',   border_l: 'border-l-cyan-400',   dot: 'bg-cyan-400' },
+  // Maturities / inflows — green family
+  fd_maturity:         { hex: '#22c55e', bg: 'bg-green-50',   border: 'border-green-100',   text: 'text-green-700',  border_l: 'border-l-green-400',  dot: 'bg-green-400' },
+  rd_maturity:         { hex: '#10b981', bg: 'bg-emerald-50', border: 'border-emerald-100', text: 'text-emerald-700',border_l: 'border-l-emerald-400',dot: 'bg-emerald-400' },
+  income:              { hex: '#22c55e', bg: 'bg-green-50',   border: 'border-green-100',   text: 'text-green-700',  border_l: 'border-l-green-400',  dot: 'bg-green-400' },
+}
+const FIN_COLOR_FALLBACK: KindColors = {
+  hex: '#f59e0b', bg: 'bg-amber-50', border: 'border-amber-100', text: 'text-amber-700', border_l: 'border-l-amber-400', dot: 'bg-amber-400',
+}
+function fin_color(kind: string): KindColors {
+  return FIN_KIND_COLORS[kind] ?? FIN_COLOR_FALLBACK
+}
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 export function CalendarPage() {
@@ -446,15 +475,14 @@ export function CalendarPage() {
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Financial</p>
             <div className="space-y-1.5">
               {(fin_dates_map[selected_date] ?? []).map((fd, i) => {
-                const is_income = fd.kind === 'income'
+                const c          = fin_color(fd.kind)
+                const is_inflow  = fd.kind === 'income' || fd.kind === 'fd_maturity' || fd.kind === 'rd_maturity'
                 return (
-                  <div key={i} className={`flex items-center justify-between rounded-xl px-3 py-2.5 border ${
-                    is_income ? 'bg-green-50 border-green-100' : 'bg-amber-50 border-amber-100'
-                  }`}>
+                  <div key={i} className={`flex items-center justify-between rounded-xl px-3 py-2.5 border ${c.bg} ${c.border}`}>
                     <p className="text-sm text-gray-700">{fd.label || FIN_DATE_LABELS[fd.kind] || fd.kind}</p>
                     {fd.amount && fd.amount !== '0' && (
-                      <p className={`text-sm font-semibold ${is_income ? 'text-green-700' : 'text-amber-700'}`}>
-                        {is_income ? '+' : ''}₹{parseFloat(fd.amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      <p className={`text-sm font-semibold ${c.text}`}>
+                        {is_inflow ? '+' : ''}₹{parseFloat(fd.amount).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                       </p>
                     )}
                   </div>
@@ -562,9 +590,14 @@ export function CalendarPage() {
               style={{ backgroundColor: EVENT_COLORS[ev.type] }}
             />
           ))}
-          {has_fin && (
-            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-amber-400" />
-          )}
+          {has_fin && (() => {
+            const unique_hexes = [...new Set(
+              (fin_dates_map[day_str] ?? []).map(fd => fin_color(fd.kind).hex)
+            )].slice(0, 2)
+            return unique_hexes.map((hex, i) => (
+              <span key={i} className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: hex }} />
+            ))
+          })()}
           {has_tasks && (
             <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-teal-400" />
           )}
@@ -603,7 +636,7 @@ export function CalendarPage() {
     })()
 
     const border_color = (() => {
-      if (item.kind === 'financial') return 'border-l-amber-400'
+      if (item.kind === 'financial') return fin_color(item.fin.kind).border_l
       if (item.kind === 'task')      return 'border-l-teal-400'
       return 'border-l-transparent'
     })()
@@ -640,7 +673,7 @@ export function CalendarPage() {
         {ev_color ? (
           <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: ev_color }} />
         ) : (
-          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${item.kind === 'financial' ? 'bg-amber-400' : 'bg-teal-400'}`} />
+          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${item.kind === 'financial' ? fin_color(item.fin.kind).dot : 'bg-teal-400'}`} />
         )}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-gray-900 truncate">{label}</p>
