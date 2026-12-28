@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react'
-import { format, addMonths, differenceInMonths } from 'date-fns'
+import {
+  format, addMonths, differenceInMonths,
+  subWeeks, startOfWeek, endOfWeek, eachDayOfInterval,
+} from 'date-fns'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import {
   Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -11,9 +14,18 @@ import {
   list_income_sources, save_income_source,
   list_investments, list_bills,
 } from '../lib/money'
+import {
+  fd_maturity_date, fd_net_maturity,
+  rd_maturity_date, rd_net_maturity,
+} from '../lib/finance'
+import { list_tasks } from '../lib/tasks'
+import { db } from '../lib/db'
 import { compute_forecast, monthly_summary } from '../lib/forecast'
 import type { MonthSummary } from '../lib/forecast'
-import type { ForecastItem, IncomeSource, Investment, Loan, FD, RD, Account, CreditCard } from '../lib/types'
+import type {
+  ForecastItem, IncomeSource, Investment, Loan, FD, RD,
+  Account, CreditCard, Bill, TaskLog, Task,
+} from '../lib/types'
 
 function fmt_inr_compact(n: number): string {
   if (Math.abs(n) >= 100000) return `₹${(n / 100000).toFixed(1)}L`
@@ -28,8 +40,8 @@ function fmt_inr(n: number): string {
 interface WhatIfItem {
   id: string
   label: string
-  amount: string   // positive=inflow, negative=outflow
-  month: string    // YYYY-MM
+  amount: string
+  month: string
 }
 
 export function ReportsPage() {
@@ -41,17 +53,22 @@ export function ReportsPage() {
   const [expanded_month, set_expanded_month] = useState<string | null>(null)
 
   const [income_sources,   set_income_sources]   = useState<IncomeSource[]>([])
-  // key = `${source_id}:${year_month}`
   const [editing_override, set_editing_override] = useState<string | null>(null)
   const [override_input,   set_override_input]   = useState('')
 
-  // Net worth data
+  // Net worth + shared data
   const [nw_accounts,     set_nw_accounts]     = useState<(Account | CreditCard)[]>([])
   const [nw_balances,     set_nw_balances]     = useState<Record<string, number>>({})
   const [nw_loans,        set_nw_loans]        = useState<Loan[]>([])
   const [nw_fds,          set_nw_fds]          = useState<FD[]>([])
   const [nw_rds,          set_nw_rds]          = useState<RD[]>([])
   const [nw_investments,  set_nw_investments]  = useState<Investment[]>([])
+
+  // Reports-specific state
+  const [rpt_bills,       set_rpt_bills]       = useState<Bill[]>([])
+  const [rpt_tasks,       set_rpt_tasks]       = useState<Task[]>([])
+  const [rpt_task_logs,   set_rpt_task_logs]   = useState<TaskLog[]>([])
+  const [rpt_loading,     set_rpt_loading]     = useState(false)
 
   const [what_if_items,     set_what_if_items]     = useState<WhatIfItem[]>([])
   const [show_what_if_form, set_show_what_if_form] = useState(false)
@@ -67,8 +84,12 @@ export function ReportsPage() {
   const refresh_key = useSyncRefresh()
 
   useEffect(() => {
-    load_forecast()
+    void load_forecast()
   }, [what_if_items, refresh_key])
+
+  useEffect(() => {
+    if (active_tab === 'reports') void load_reports()
+  }, [active_tab])
 
   async function load_forecast() {
     set_loading(true)
@@ -86,7 +107,6 @@ export function ReportsPage() {
       ])
 
       const acc_map     = new Map(acc.map(a => [a.id, a]))
-      // Starting balance is liquid cash only — CC bills appear as explicit forecast outflows
       const agg_balance = Object.entries(balances).reduce((s, [id, b]) =>
         acc_map.get(id)?.type === 'credit_card' ? s : s + b, 0,
       )
@@ -98,14 +118,14 @@ export function ReportsPage() {
       set_nw_fds(fds)
       set_nw_rds(rds)
       set_nw_investments(inv)
+      set_rpt_bills(bills_data)
 
       const forecast_items = compute_forecast(
         12, acc, loans, fds, rds, emis, sources, today_str, inv, bills_data,
       )
 
-      // Merge in what-if items
       const wi_forecast: ForecastItem[] = what_if_items.map(wi => ({
-        date: wi.month + '-01',   // first of the chosen month as a proxy
+        date: wi.month + '-01',
         source: wi.id,
         accountId: '',
         amount: wi.amount,
@@ -118,6 +138,20 @@ export function ReportsPage() {
       set_summaries(month_sums)
     } finally {
       set_loading(false)
+    }
+  }
+
+  async function load_reports() {
+    set_rpt_loading(true)
+    try {
+      const [tasks, logs] = await Promise.all([
+        list_tasks(),
+        db.taskLogs.filter(l => l.deletedAt === null).toArray(),
+      ])
+      set_rpt_tasks(tasks.filter(t => t.active))
+      set_rpt_task_logs(logs)
+    } finally {
+      set_rpt_loading(false)
     }
   }
 
@@ -157,13 +191,132 @@ export function ReportsPage() {
     await load_forecast()
   }
 
-  // Build chart data
   const chart_data = summaries.map(s => ({
-    month: format(new Date(s.year_month + '-15'), 'MMM'),
+    month:    format(new Date(s.year_month + '-15'), 'MMM'),
     inflows:  Math.round(s.inflows),
     outflows: Math.round(s.outflows),
     balance:  Math.round(s.closing),
   }))
+
+  // ── Reports tab computed data ─────────────────────────────────────────────
+
+  const now = new Date()
+
+  // 1. Loan progress
+  const active_loans       = nw_loans.filter(l => !l.deletedAt)
+  const total_monthly_income = income_sources
+    .filter(s => !s.deletedAt)
+    .reduce((s, src) => s + parseFloat(src.expectedAmount), 0)
+  const total_monthly_emi  = active_loans.reduce((s, l) => s + parseFloat(l.emiAmount), 0)
+  const emi_income_pct     = total_monthly_income > 0
+    ? Math.round(total_monthly_emi / total_monthly_income * 100) : null
+
+  // 2. FD/RD maturity timeline
+  const maturity_chart_data = (() => {
+    const now_ym  = format(now, 'yyyy-MM')
+    const end_ym  = format(addMonths(now, 24), 'yyyy-MM')
+    const map: Record<string, { fd: number; rd: number }> = {}
+
+    for (const fd of nw_fds.filter(f => !f.deletedAt)) {
+      const ym = fd_maturity_date(fd).slice(0, 7)
+      if (ym >= now_ym && ym <= end_ym) {
+        map[ym] = map[ym] ?? { fd: 0, rd: 0 }
+        map[ym].fd += fd_net_maturity(fd).toNumber()
+      }
+    }
+    for (const rd of nw_rds.filter(r => !r.deletedAt)) {
+      const ym = rd_maturity_date(rd).slice(0, 7)
+      if (ym >= now_ym && ym <= end_ym) {
+        map[ym] = map[ym] ?? { fd: 0, rd: 0 }
+        map[ym].rd += rd_net_maturity(rd).toNumber()
+      }
+    }
+
+    return Object.entries(map)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([ym, v]) => ({
+        month: format(new Date(ym + '-15'), 'MMM yy'),
+        fd:    Math.round(v.fd),
+        rd:    Math.round(v.rd),
+      }))
+  })()
+
+  // 3. Monthly commitments breakdown
+  const commitments = (() => {
+    const loans_amt = active_loans.reduce((s, l) => {
+      const elapsed = Math.max(0, differenceInMonths(now, new Date(l.startDate)))
+      return elapsed < l.tenureMonths ? s + parseFloat(l.emiAmount) : s
+    }, 0)
+    const sip_amt = nw_investments.filter(i => !i.deletedAt && i.monthlyAmount)
+      .reduce((s, i) => s + parseFloat(i.monthlyAmount!), 0)
+    const rd_amt = nw_rds.filter(r => !r.deletedAt).reduce((s, r) => {
+      const has_pending = r.installments.some(
+        i => i.status === 'scheduled' || i.status === 'shifted',
+      )
+      return has_pending ? s + parseFloat(r.monthlyInstallment) : s
+    }, 0)
+    const bills_amt = rpt_bills.filter(b => !b.deletedAt)
+      .reduce((s, b) => s + parseFloat(b.amount), 0)
+    const committed = loans_amt + sip_amt + rd_amt + bills_amt
+    const free      = Math.max(0, total_monthly_income - committed)
+    return { loans_amt, sip_amt, rd_amt, bills_amt, committed, free }
+  })()
+
+  // 4. Investment portfolio by type
+  const inv_by_type = (() => {
+    const groups: Record<string, { invested: number; current: number }> = {}
+    const labels: Record<string, string> = {
+      sip: 'SIP', mutual_fund: 'Mutual Fund', stock: 'Stock', other: 'Other',
+    }
+    for (const inv of nw_investments.filter(i => !i.deletedAt)) {
+      const key = labels[inv.type] ?? 'Other'
+      groups[key] = groups[key] ?? { invested: 0, current: 0 }
+      groups[key].invested += parseFloat(inv.invested)
+      groups[key].current  += parseFloat(inv.currentValue)
+    }
+    return Object.entries(groups).map(([type, v]) => ({
+      type,
+      invested: Math.round(v.invested),
+      current:  Math.round(v.current),
+      gain_pct: v.invested > 0
+        ? ((v.current - v.invested) / v.invested * 100).toFixed(1) : '0.0',
+    }))
+  })()
+
+  // 5. Bill tracker — last 6 months
+  const bill_months = Array.from({ length: 6 }, (_, i) =>
+    format(addMonths(now, i - 5), 'yyyy-MM'),
+  )
+  const active_bills = rpt_bills.filter(b => !b.deletedAt)
+
+  // 6. Task completion trend — last 8 weeks
+  const task_trend_data = (() => {
+    const weeks: Array<{ week: string; done: number; skipped: number }> = []
+    for (let i = 7; i >= 0; i--) {
+      const ws    = startOfWeek(subWeeks(now, i), { weekStartsOn: 1 })
+      const we    = endOfWeek(ws, { weekStartsOn: 1 })
+      const days  = eachDayOfInterval({ start: ws, end: we })
+      let done = 0, skipped = 0
+      for (const day of days) {
+        const ds = format(day, 'yyyy-MM-dd')
+        for (const log of rpt_task_logs) {
+          if (log.date === ds) {
+            if (log.status === 'done')    done++
+            else if (log.status === 'skipped') skipped++
+          }
+        }
+      }
+      weeks.push({ week: format(ws, 'd MMM'), done, skipped })
+    }
+    return weeks
+  })()
+
+  const total_done    = task_trend_data.reduce((s, w) => s + w.done, 0)
+  const total_skipped = task_trend_data.reduce((s, w) => s + w.skipped, 0)
+  const completion_rate = (total_done + total_skipped) > 0
+    ? Math.round(total_done / (total_done + total_skipped) * 100) : null
+
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <div className="flex flex-col h-full">
@@ -173,187 +326,22 @@ export function ReportsPage() {
 
       {/* Tab bar */}
       <div className="flex border-b border-gray-100 mx-4">
-        <button
-          onClick={() => set_active_tab('forecast')}
-          className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
-            active_tab === 'forecast'
-              ? 'text-indigo-600 border-b-2 border-indigo-600'
-              : 'text-gray-500'
-          }`}
-        >
-          Forecast
-        </button>
-        <button
-          onClick={() => set_active_tab('net_worth')}
-          className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
-            active_tab === 'net_worth'
-              ? 'text-indigo-600 border-b-2 border-indigo-600'
-              : 'text-gray-500'
-          }`}
-        >
-          Net Worth
-        </button>
-        <button
-          onClick={() => set_active_tab('reports')}
-          className={`flex-1 py-2.5 text-sm font-medium transition-colors ${
-            active_tab === 'reports'
-              ? 'text-indigo-600 border-b-2 border-indigo-600'
-              : 'text-gray-500'
-          }`}
-        >
-          Reports
-        </button>
+        {(['forecast', 'net_worth', 'reports'] as const).map(tab => (
+          <button
+            key={tab}
+            onClick={() => set_active_tab(tab)}
+            className={`flex-1 py-2.5 text-sm font-medium transition-colors capitalize ${
+              active_tab === tab
+                ? 'text-indigo-600 border-b-2 border-indigo-600'
+                : 'text-gray-500'
+            }`}
+          >
+            {tab === 'net_worth' ? 'Net Worth' : tab.charAt(0).toUpperCase() + tab.slice(1)}
+          </button>
+        ))}
       </div>
 
-      {/* Reports placeholder */}
-      {active_tab === 'reports' && (
-        <div className="flex-1 flex items-center justify-center">
-          <p className="text-sm text-gray-400">Charts and analytics built in Phase 7.</p>
-        </div>
-      )}
-
-      {/* Net Worth tab */}
-      {active_tab === 'net_worth' && (() => {
-        const acc_map = new Map(nw_accounts.map(a => [a.id, a]))
-
-        const liquid = Object.entries(nw_balances).reduce((s, [id, b]) =>
-          acc_map.get(id)?.type !== 'credit_card' ? s + b : s, 0,
-        )
-        const fd_value = nw_fds.filter(f => !f.deletedAt).reduce((s, f) =>
-          s + parseFloat(f.principal), 0,
-        )
-        const rd_value = nw_rds.filter(r => !r.deletedAt).reduce((s, r) => {
-          const paid_count = r.installments.filter(i => i.status === 'paid').length
-          return s + paid_count * parseFloat(r.monthlyInstallment)
-        }, 0)
-        const inv_value = nw_investments.filter(i => !i.deletedAt).reduce((s, i) =>
-          s + parseFloat(i.currentValue), 0,
-        )
-        const total_assets = liquid + fd_value + rd_value + inv_value
-
-        const now = new Date()
-        const loan_liability = nw_loans.filter(l => !l.deletedAt).reduce((s, l) => {
-          let remaining: number
-          if (l.lastEmiDateOverride) {
-            remaining = Math.max(0, differenceInMonths(new Date(l.lastEmiDateOverride), now))
-          } else {
-            const months_elapsed = Math.max(0, differenceInMonths(now, new Date(l.startDate)))
-            remaining = Math.max(0, l.tenureMonths - months_elapsed)
-          }
-          return s + remaining * parseFloat(l.emiAmount)
-        }, 0)
-        const cc_liability = Object.entries(nw_balances).reduce((s, [id, b]) =>
-          acc_map.get(id)?.type === 'credit_card' ? s + Math.max(0, b) : s, 0,
-        )
-        const total_liabilities = loan_liability + cc_liability
-
-        const net_worth = total_assets - total_liabilities
-
-        return (
-          <div className="flex-1 overflow-y-auto">
-            <div className="px-4 py-6 space-y-4">
-
-              {/* Net worth headline */}
-              <div className={`rounded-2xl px-5 py-5 text-center ${net_worth >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">Net Worth</p>
-                <p className={`text-3xl font-bold ${net_worth >= 0 ? 'text-green-700' : 'text-red-600'}`}>
-                  {net_worth >= 0 ? '' : '−'}{fmt_inr(net_worth)}
-                </p>
-              </div>
-
-              {/* Assets */}
-              <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
-                <div className="px-4 py-3 bg-gray-50 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Assets</p>
-                  <p className="text-sm font-bold text-gray-800">{fmt_inr(total_assets)}</p>
-                </div>
-                <div className="divide-y divide-gray-50">
-                  <div className="flex items-center justify-between px-4 py-2.5">
-                    <p className="text-sm text-gray-600">Cash &amp; savings</p>
-                    <p className={`text-sm font-semibold ${liquid >= 0 ? 'text-gray-800' : 'text-red-600'}`}>
-                      {liquid >= 0 ? '' : '−'}{fmt_inr(liquid)}
-                    </p>
-                  </div>
-                  {fd_value > 0 && (
-                    <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Fixed deposits</p>
-                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(fd_value)}</p>
-                    </div>
-                  )}
-                  {rd_value > 0 && (
-                    <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Recurring deposits</p>
-                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(rd_value)}</p>
-                    </div>
-                  )}
-                  {inv_value > 0 && (
-                    <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Investments</p>
-                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(inv_value)}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Liabilities */}
-              <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
-                <div className="px-4 py-3 bg-gray-50 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Liabilities</p>
-                  <p className="text-sm font-bold text-red-600">{fmt_inr(total_liabilities)}</p>
-                </div>
-                <div className="divide-y divide-gray-50">
-                  {loan_liability > 0 && (
-                    <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Loans (remaining)</p>
-                      <p className="text-sm font-semibold text-red-600">{fmt_inr(loan_liability)}</p>
-                    </div>
-                  )}
-                  {cc_liability > 0 && (
-                    <div className="flex items-center justify-between px-4 py-2.5">
-                      <p className="text-sm text-gray-600">Credit cards</p>
-                      <p className="text-sm font-semibold text-red-600">{fmt_inr(cc_liability)}</p>
-                    </div>
-                  )}
-                  {total_liabilities === 0 && (
-                    <div className="px-4 py-3">
-                      <p className="text-xs text-gray-400">No liabilities.</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {nw_investments.filter(i => !i.deletedAt).length > 0 && (
-                <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
-                  <div className="px-4 py-3 bg-gray-50">
-                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Investment breakdown</p>
-                  </div>
-                  <div className="divide-y divide-gray-50">
-                    {nw_investments.filter(i => !i.deletedAt).map(inv => {
-                      const gain = parseFloat(inv.currentValue) - parseFloat(inv.invested)
-                      const gain_pct = parseFloat(inv.invested) > 0
-                        ? (gain / parseFloat(inv.invested)) * 100 : 0
-                      return (
-                        <div key={inv.id} className="flex items-center justify-between px-4 py-2.5">
-                          <p className="text-sm text-gray-700">{inv.name}</p>
-                          <div className="text-right">
-                            <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(inv.currentValue))}</p>
-                            <p className={`text-xs ${gain_pct >= 0 ? 'text-green-600' : 'text-red-500'}`}>
-                              {gain_pct >= 0 ? '+' : ''}{gain_pct.toFixed(1)}%
-                            </p>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-
-            </div>
-          </div>
-        )
-      })()}
-
-      {/* Forecast tab */}
+      {/* ── Forecast tab ──────────────────────────────────────────────────── */}
       {active_tab === 'forecast' && (
         <div className="flex-1 overflow-y-auto">
           {loading ? (
@@ -362,8 +350,6 @@ export function ReportsPage() {
             </div>
           ) : (
             <div className="pb-6">
-
-              {/* Current balance summary */}
               <div className="px-4 py-4 border-b border-gray-100">
                 <p className="text-xs text-gray-400 mb-0.5">Current balance (all accounts)</p>
                 <p className={`text-2xl font-bold ${total_balance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>
@@ -371,14 +357,13 @@ export function ReportsPage() {
                 </p>
               </div>
 
-              {/* Bar chart */}
               {summaries.length > 0 && (
                 <div className="px-2 pt-4 pb-2">
                   <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide px-2 mb-3">12-month projection</p>
                   <ResponsiveContainer width="100%" height={200}>
                     <ComposedChart data={chart_data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                       <XAxis dataKey="month" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_inr_compact(v)} axisLine={false} tickLine={false} width={48} />
+                      <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_inr_compact(v as number)} axisLine={false} tickLine={false} width={48} />
                       <Tooltip
                         formatter={(value: number, name: string) => [fmt_inr(value), name]}
                         labelStyle={{ fontSize: 12 }}
@@ -405,7 +390,7 @@ export function ReportsPage() {
                 </div>
               )}
 
-              {/* What-if add form */}
+              {/* What-if form */}
               {show_what_if_form ? (
                 <div className="mx-4 mb-3 bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
                   <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide">What-if scenario</p>
@@ -488,10 +473,8 @@ export function ReportsPage() {
                           </div>
                         </button>
 
-                        {/* Expanded day-level items */}
                         {is_expanded && (
                           <div className="border-t border-gray-100 divide-y divide-gray-50">
-                            {/* Opening balance row */}
                             <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50">
                               <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Opening balance</p>
                               <p className="text-sm font-semibold text-gray-600">
@@ -504,10 +487,10 @@ export function ReportsPage() {
                               </div>
                             )}
                             {s.items.map((item, idx) => {
-                              const amount      = parseFloat(item.amount)
-                              const is_income   = income_sources.some(src => src.id === item.source)
-                              const edit_key    = `${item.source}:${s.year_month}`
-                              const is_editing  = editing_override === edit_key
+                              const amount     = parseFloat(item.amount)
+                              const is_income  = income_sources.some(src => src.id === item.source)
+                              const edit_key   = `${item.source}:${s.year_month}`
+                              const is_editing = editing_override === edit_key
                               return (
                                 <div key={idx} className="flex items-center justify-between px-4 py-2.5">
                                   <div className="flex-1 min-w-0">
@@ -573,6 +556,448 @@ export function ReportsPage() {
                   </div>
                 )}
               </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Net Worth tab ─────────────────────────────────────────────────── */}
+      {active_tab === 'net_worth' && (() => {
+        const acc_map = new Map(nw_accounts.map(a => [a.id, a]))
+
+        const liquid = Object.entries(nw_balances).reduce((s, [id, b]) =>
+          acc_map.get(id)?.type !== 'credit_card' ? s + b : s, 0,
+        )
+        const fd_value = nw_fds.filter(f => !f.deletedAt).reduce((s, f) =>
+          s + parseFloat(f.principal), 0,
+        )
+        const rd_value = nw_rds.filter(r => !r.deletedAt).reduce((s, r) => {
+          const paid_count = r.installments.filter(i => i.status === 'paid').length
+          return s + paid_count * parseFloat(r.monthlyInstallment)
+        }, 0)
+        const inv_value = nw_investments.filter(i => !i.deletedAt).reduce((s, i) =>
+          s + parseFloat(i.currentValue), 0,
+        )
+        const total_assets = liquid + fd_value + rd_value + inv_value
+
+        const loan_liability = nw_loans.filter(l => !l.deletedAt).reduce((s, l) => {
+          let remaining: number
+          if (l.lastEmiDateOverride) {
+            remaining = Math.max(0, differenceInMonths(new Date(l.lastEmiDateOverride), now))
+          } else {
+            const months_elapsed = Math.max(0, differenceInMonths(now, new Date(l.startDate)))
+            remaining = Math.max(0, l.tenureMonths - months_elapsed)
+          }
+          return s + remaining * parseFloat(l.emiAmount)
+        }, 0)
+        const cc_liability = Object.entries(nw_balances).reduce((s, [id, b]) =>
+          acc_map.get(id)?.type === 'credit_card' ? s + Math.max(0, b) : s, 0,
+        )
+        const total_liabilities = loan_liability + cc_liability
+        const net_worth = total_assets - total_liabilities
+
+        return (
+          <div className="flex-1 overflow-y-auto">
+            <div className="px-4 py-6 space-y-4">
+              <div className={`rounded-2xl px-5 py-5 text-center ${net_worth >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">Net Worth</p>
+                <p className={`text-3xl font-bold ${net_worth >= 0 ? 'text-green-700' : 'text-red-600'}`}>
+                  {net_worth >= 0 ? '' : '−'}{fmt_inr(net_worth)}
+                </p>
+              </div>
+
+              <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 bg-gray-50 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Assets</p>
+                  <p className="text-sm font-bold text-gray-800">{fmt_inr(total_assets)}</p>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  <div className="flex items-center justify-between px-4 py-2.5">
+                    <p className="text-sm text-gray-600">Cash &amp; savings</p>
+                    <p className={`text-sm font-semibold ${liquid >= 0 ? 'text-gray-800' : 'text-red-600'}`}>
+                      {liquid >= 0 ? '' : '−'}{fmt_inr(liquid)}
+                    </p>
+                  </div>
+                  {fd_value > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Fixed deposits</p>
+                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(fd_value)}</p>
+                    </div>
+                  )}
+                  {rd_value > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Recurring deposits</p>
+                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(rd_value)}</p>
+                    </div>
+                  )}
+                  {inv_value > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Investments</p>
+                      <p className="text-sm font-semibold text-gray-800">{fmt_inr(inv_value)}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 bg-gray-50 flex items-center justify-between">
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Liabilities</p>
+                  <p className="text-sm font-bold text-red-600">{fmt_inr(total_liabilities)}</p>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  {loan_liability > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Loans (remaining)</p>
+                      <p className="text-sm font-semibold text-red-600">{fmt_inr(loan_liability)}</p>
+                    </div>
+                  )}
+                  {cc_liability > 0 && (
+                    <div className="flex items-center justify-between px-4 py-2.5">
+                      <p className="text-sm text-gray-600">Credit cards</p>
+                      <p className="text-sm font-semibold text-red-600">{fmt_inr(cc_liability)}</p>
+                    </div>
+                  )}
+                  {total_liabilities === 0 && (
+                    <div className="px-4 py-3">
+                      <p className="text-xs text-gray-400">No liabilities.</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {nw_investments.filter(i => !i.deletedAt).length > 0 && (
+                <div className="bg-white border border-gray-100 rounded-2xl overflow-hidden">
+                  <div className="px-4 py-3 bg-gray-50">
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Investment breakdown</p>
+                  </div>
+                  <div className="divide-y divide-gray-50">
+                    {nw_investments.filter(i => !i.deletedAt).map(inv => {
+                      const gain     = parseFloat(inv.currentValue) - parseFloat(inv.invested)
+                      const gain_pct = parseFloat(inv.invested) > 0
+                        ? (gain / parseFloat(inv.invested)) * 100 : 0
+                      return (
+                        <div key={inv.id} className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-700">{inv.name}</p>
+                          <div className="text-right">
+                            <p className="text-sm font-semibold text-gray-800">{fmt_inr(parseFloat(inv.currentValue))}</p>
+                            <p className={`text-xs ${gain_pct >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                              {gain_pct >= 0 ? '+' : ''}{gain_pct.toFixed(1)}%
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* ── Reports tab ───────────────────────────────────────────────────── */}
+      {active_tab === 'reports' && (
+        <div className="flex-1 overflow-y-auto">
+          {rpt_loading ? (
+            <div className="flex items-center justify-center py-20">
+              <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : (
+            <div className="px-4 py-4 pb-24 space-y-6">
+
+              {/* ── 1. Loan Progress ──────────────────────────────────────── */}
+              {active_loans.length > 0 && (
+                <section>
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Loan Progress</p>
+
+                  {emi_income_pct !== null && (
+                    <div className="flex items-center justify-between bg-indigo-50 rounded-xl px-4 py-3 mb-3">
+                      <p className="text-sm text-indigo-700">Monthly EMI burden</p>
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-indigo-900">{fmt_inr(total_monthly_emi)}</p>
+                        <p className="text-xs text-indigo-500">{emi_income_pct}% of income</p>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
+                    {active_loans.map(loan => {
+                      const elapsed  = Math.max(0, differenceInMonths(now, new Date(loan.startDate)))
+                      const total    = loan.tenureMonths
+                      const pct      = Math.min(100, Math.round(elapsed / total * 100))
+                      const paid_amt = elapsed * parseFloat(loan.emiAmount)
+                      const remaining_months = Math.max(0, total - elapsed)
+                      const remaining_amt    = remaining_months * parseFloat(loan.emiAmount)
+                      return (
+                        <div key={loan.id} className="bg-white border border-gray-100 rounded-xl px-4 py-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-sm font-medium text-gray-800">{loan.name}</p>
+                            <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                              {pct}% paid
+                            </span>
+                          </div>
+                          <div className="w-full bg-gray-100 rounded-full h-2 mb-2">
+                            <div
+                              className="bg-indigo-500 h-2 rounded-full transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-xs text-gray-400">
+                            <span>Paid {fmt_inr(paid_amt)}</span>
+                            <span>{fmt_inr(remaining_amt)} left · {remaining_months} mo</span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* ── 2. FD/RD Maturity Timeline ────────────────────────────── */}
+              {maturity_chart_data.length > 0 ? (
+                <section>
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Maturity Timeline (24 months)</p>
+                  <div className="bg-white border border-gray-100 rounded-xl px-2 py-3">
+                    <ResponsiveContainer width="100%" height={180}>
+                      <ComposedChart data={maturity_chart_data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                        <XAxis dataKey="month" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_inr_compact(v as number)} axisLine={false} tickLine={false} width={48} />
+                        <Tooltip
+                          formatter={(value: number, name: string) => [fmt_inr(value), name]}
+                          contentStyle={{ fontSize: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}
+                        />
+                        <Bar dataKey="fd" name="FD" stackId="a" fill="#6366f1" radius={[0, 0, 0, 0]} maxBarSize={28} />
+                        <Bar dataKey="rd" name="RD" stackId="a" fill="#a5b4fc" radius={[2, 2, 0, 0]} maxBarSize={28} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                    <div className="flex gap-4 justify-center mt-1">
+                      <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                        <span className="w-3 h-3 rounded-sm bg-indigo-500 inline-block" /> FD
+                      </span>
+                      <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                        <span className="w-3 h-3 rounded-sm bg-indigo-200 inline-block" /> RD
+                      </span>
+                    </div>
+                  </div>
+                </section>
+              ) : (nw_fds.length > 0 || nw_rds.length > 0) && (
+                <section>
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Maturity Timeline</p>
+                  <div className="bg-white border border-gray-100 rounded-xl px-4 py-4 text-center">
+                    <p className="text-sm text-gray-400">No FD/RD maturities in the next 24 months.</p>
+                  </div>
+                </section>
+              )}
+
+              {/* ── 3. Monthly Commitments ────────────────────────────────── */}
+              {(commitments.committed > 0 || total_monthly_income > 0) && (
+                <section>
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Monthly Commitments</p>
+                  <div className="bg-white border border-gray-100 rounded-xl overflow-hidden">
+                    {total_monthly_income > 0 && (
+                      <div className="px-4 py-3 border-b border-gray-50">
+                        {/* Stacked proportional bar */}
+                        <div className="flex h-3 rounded-full overflow-hidden mb-3 gap-px">
+                          {commitments.loans_amt > 0 && (
+                            <div className="bg-red-400 h-full" style={{ width: `${commitments.loans_amt / total_monthly_income * 100}%` }} />
+                          )}
+                          {commitments.sip_amt > 0 && (
+                            <div className="bg-indigo-400 h-full" style={{ width: `${commitments.sip_amt / total_monthly_income * 100}%` }} />
+                          )}
+                          {commitments.rd_amt > 0 && (
+                            <div className="bg-amber-400 h-full" style={{ width: `${commitments.rd_amt / total_monthly_income * 100}%` }} />
+                          )}
+                          {commitments.bills_amt > 0 && (
+                            <div className="bg-orange-400 h-full" style={{ width: `${commitments.bills_amt / total_monthly_income * 100}%` }} />
+                          )}
+                          {commitments.free > 0 && (
+                            <div className="bg-green-200 h-full flex-1" />
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1">
+                          {commitments.loans_amt > 0 && <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-red-400 inline-block" /> EMIs</span>}
+                          {commitments.sip_amt > 0  && <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-indigo-400 inline-block" /> SIPs</span>}
+                          {commitments.rd_amt > 0   && <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-amber-400 inline-block" /> RDs</span>}
+                          {commitments.bills_amt > 0 && <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-orange-400 inline-block" /> Bills</span>}
+                          <span className="flex items-center gap-1 text-xs text-gray-500"><span className="w-2 h-2 rounded-sm bg-green-200 inline-block" /> Free</span>
+                        </div>
+                      </div>
+                    )}
+                    <div className="divide-y divide-gray-50">
+                      {commitments.loans_amt > 0 && (
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-600">Loan EMIs</p>
+                          <p className="text-sm font-semibold text-red-500">{fmt_inr(commitments.loans_amt)}</p>
+                        </div>
+                      )}
+                      {commitments.sip_amt > 0 && (
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-600">SIPs</p>
+                          <p className="text-sm font-semibold text-indigo-600">{fmt_inr(commitments.sip_amt)}</p>
+                        </div>
+                      )}
+                      {commitments.rd_amt > 0 && (
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-600">Recurring deposits</p>
+                          <p className="text-sm font-semibold text-amber-600">{fmt_inr(commitments.rd_amt)}</p>
+                        </div>
+                      )}
+                      {commitments.bills_amt > 0 && (
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-600">Bills</p>
+                          <p className="text-sm font-semibold text-orange-500">{fmt_inr(commitments.bills_amt)}</p>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50">
+                        <p className="text-sm font-semibold text-gray-700">Total committed</p>
+                        <p className="text-sm font-bold text-gray-800">{fmt_inr(commitments.committed)}</p>
+                      </div>
+                      {total_monthly_income > 0 && (
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-600">Free cash</p>
+                          <p className={`text-sm font-semibold ${commitments.free > 0 ? 'text-green-600' : 'text-red-500'}`}>
+                            {commitments.free > 0 ? '' : '−'}{fmt_inr(commitments.free)}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* ── 4. Investment Portfolio ───────────────────────────────── */}
+              {inv_by_type.length > 0 && (
+                <section>
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Investment Portfolio</p>
+                  <div className="bg-white border border-gray-100 rounded-xl px-2 py-3">
+                    <ResponsiveContainer width="100%" height={160}>
+                      <ComposedChart data={inv_by_type} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                        <XAxis dataKey="type" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fontSize: 10 }} tickFormatter={v => fmt_inr_compact(v as number)} axisLine={false} tickLine={false} width={48} />
+                        <Tooltip
+                          formatter={(value: number, name: string) => [fmt_inr(value), name]}
+                          contentStyle={{ fontSize: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}
+                        />
+                        <Bar dataKey="invested" name="Invested" fill="#94a3b8" radius={[2, 2, 0, 0]} maxBarSize={24} />
+                        <Bar dataKey="current"  name="Current"  fill="#6366f1" radius={[2, 2, 0, 0]} maxBarSize={24} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="mt-2 space-y-1.5">
+                    {inv_by_type.map(g => (
+                      <div key={g.type} className="flex items-center justify-between bg-white border border-gray-100 rounded-xl px-4 py-2.5">
+                        <p className="text-sm text-gray-700">{g.type}</p>
+                        <div className="text-right">
+                          <p className="text-sm font-semibold text-gray-800">{fmt_inr(g.current)}</p>
+                          <p className={`text-xs ${parseFloat(g.gain_pct) >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                            {parseFloat(g.gain_pct) >= 0 ? '+' : ''}{g.gain_pct}%
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* ── 5. Bill Tracker ───────────────────────────────────────── */}
+              {active_bills.length > 0 && (
+                <section>
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Bill Tracker</p>
+                  <div className="bg-white border border-gray-100 rounded-xl overflow-hidden">
+                    {/* Header row */}
+                    <div className="flex border-b border-gray-100">
+                      <div className="flex-1 px-4 py-2">
+                        <p className="text-xs font-medium text-gray-400">Bill</p>
+                      </div>
+                      {bill_months.map(m => (
+                        <div key={m} className="w-10 py-2 text-center">
+                          <p className="text-xs font-medium text-gray-400">{format(new Date(m + '-15'), 'MMM')}</p>
+                        </div>
+                      ))}
+                    </div>
+                    {/* Bill rows */}
+                    <div className="divide-y divide-gray-50">
+                      {active_bills.map(bill => (
+                        <div key={bill.id} className="flex items-center">
+                          <div className="flex-1 px-4 py-2.5 min-w-0">
+                            <p className="text-sm text-gray-700 truncate">{bill.name}</p>
+                            <p className="text-xs text-gray-400">{fmt_inr(parseFloat(bill.amount))}/mo</p>
+                          </div>
+                          {bill_months.map(m => {
+                            const paid = bill.monthlyStatus?.some(s => s.yearMonth === m && s.paid) ?? false
+                            const is_future = m > format(now, 'yyyy-MM')
+                            return (
+                              <div key={m} className="w-10 py-2.5 flex items-center justify-center">
+                                {is_future ? (
+                                  <span className="text-gray-200 text-sm">·</span>
+                                ) : paid ? (
+                                  <span className="text-green-500 text-sm font-bold">✓</span>
+                                ) : (
+                                  <span className="text-red-300 text-sm">✗</span>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* ── 6. Task Completion Trend ──────────────────────────────── */}
+              {rpt_tasks.length > 0 && (
+                <section>
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Task Completion (8 weeks)</p>
+                    {completion_rate !== null && (
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                        completion_rate >= 70 ? 'bg-green-100 text-green-700'
+                        : completion_rate >= 40 ? 'bg-amber-100 text-amber-700'
+                        : 'bg-red-100 text-red-600'
+                      }`}>
+                        {completion_rate}% done
+                      </span>
+                    )}
+                  </div>
+                  <div className="bg-white border border-gray-100 rounded-xl px-2 py-3">
+                    <ResponsiveContainer width="100%" height={160}>
+                      <ComposedChart data={task_trend_data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                        <XAxis dataKey="week" tick={{ fontSize: 9 }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={24} allowDecimals={false} />
+                        <Tooltip
+                          contentStyle={{ fontSize: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}
+                        />
+                        <Bar dataKey="done"    name="Done"    stackId="a" fill="#22c55e" radius={[0, 0, 0, 0]} maxBarSize={28} />
+                        <Bar dataKey="skipped" name="Skipped" stackId="a" fill="#d1d5db" radius={[2, 2, 0, 0]} maxBarSize={28} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                    <div className="flex gap-4 justify-center mt-1">
+                      <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                        <span className="w-3 h-3 rounded-sm bg-green-500 inline-block" /> Done
+                      </span>
+                      <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                        <span className="w-3 h-3 rounded-sm bg-gray-300 inline-block" /> Skipped
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex justify-between mt-2 px-1">
+                    <p className="text-xs text-gray-400">{total_done} done</p>
+                    <p className="text-xs text-gray-400">{total_skipped} skipped</p>
+                  </div>
+                </section>
+              )}
+
+              {/* Empty state */}
+              {active_loans.length === 0 && maturity_chart_data.length === 0 &&
+               commitments.committed === 0 && inv_by_type.length === 0 &&
+               active_bills.length === 0 && rpt_tasks.length === 0 && (
+                <div className="flex flex-col items-center justify-center py-20 text-center">
+                  <p className="text-gray-400 text-sm">No data yet.</p>
+                  <p className="text-gray-400 text-xs mt-1">Add loans, FDs, investments, bills, or tasks in your profile.</p>
+                </div>
+              )}
+
             </div>
           )}
         </div>
