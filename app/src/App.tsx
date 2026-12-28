@@ -5,6 +5,7 @@ import { CalendarPage } from './pages/CalendarPage'
 import { TasksPage } from './pages/TasksPage'
 import { MoneyPage } from './pages/MoneyPage'
 import { ReportsPage } from './pages/ReportsPage'
+import { TransactionsPage } from './pages/TransactionsPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { SettingsPage } from './pages/SettingsPage'
 import { RecycleBinPage } from './pages/RecycleBinPage'
@@ -62,6 +63,7 @@ function ProtectedApp() {
           <Route path="/"                    element={<CalendarPage />} />
           <Route path="/tasks"               element={<TasksPage />} />
           <Route path="/money"               element={<MoneyPage />} />
+          <Route path="/transactions"        element={<TransactionsPage />} />
           <Route path="/reports"             element={<ReportsPage />} />
           <Route path="/profile"             element={<ProfilePage />} />
           <Route path="/profile/settings"    element={<SettingsPage />} />

@@ -25,7 +25,7 @@ import { compute_forecast, monthly_summary } from '../lib/forecast'
 import type { MonthSummary } from '../lib/forecast'
 import type {
   ForecastItem, IncomeSource, Investment, Loan, FD, RD,
-  Account, CreditCard, Bill, TaskLog, Task,
+  Account, CreditCard, Bill, TaskLog, Task, Insurance, Subscription, YearlyExpense,
 } from '../lib/types'
 import { fmt_currency, fmt_currency_compact } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
@@ -60,10 +60,13 @@ export function ReportsPage() {
   const [nw_investments,  set_nw_investments]  = useState<Investment[]>([])
 
   // Reports-specific state
-  const [rpt_bills,       set_rpt_bills]       = useState<Bill[]>([])
-  const [rpt_tasks,       set_rpt_tasks]       = useState<Task[]>([])
-  const [rpt_task_logs,   set_rpt_task_logs]   = useState<TaskLog[]>([])
-  const [rpt_loading,     set_rpt_loading]     = useState(false)
+  const [rpt_bills,            set_rpt_bills]            = useState<Bill[]>([])
+  const [rpt_insurances,       set_rpt_insurances]       = useState<Insurance[]>([])
+  const [rpt_subscriptions,    set_rpt_subscriptions]    = useState<Subscription[]>([])
+  const [rpt_yearly_expenses,  set_rpt_yearly_expenses]  = useState<YearlyExpense[]>([])
+  const [rpt_tasks,            set_rpt_tasks]            = useState<Task[]>([])
+  const [rpt_task_logs,        set_rpt_task_logs]        = useState<TaskLog[]>([])
+  const [rpt_loading,          set_rpt_loading]          = useState(false)
 
   const [what_if_items,     set_what_if_items]     = useState<WhatIfItem[]>([])
   const [show_what_if_form, set_show_what_if_form] = useState(false)
@@ -117,6 +120,9 @@ export function ReportsPage() {
       set_nw_rds(rds)
       set_nw_investments(inv)
       set_rpt_bills(bills_data)
+      set_rpt_insurances(insurances)
+      set_rpt_subscriptions(subscriptions)
+      set_rpt_yearly_expenses(yearly_expenses)
 
       const forecast_items = compute_forecast(
         12, acc, loans, fds, rds, emis, sources, today_str, inv, bills_data,
@@ -256,9 +262,29 @@ export function ReportsPage() {
     }, 0)
     const bills_amt = rpt_bills.filter(b => !b.deletedAt)
       .reduce((s, b) => s + parseFloat(b.amount), 0)
-    const committed = loans_amt + sip_amt + rd_amt + bills_amt
+
+    // Monthly-equivalent: normalize insurance premiums by frequency
+    const INS_FREQ: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, annual: 12 }
+    const ins_amt = rpt_insurances.filter(i => !i.deletedAt)
+      .reduce((s, i) => s + parseFloat(i.premium) / (INS_FREQ[i.frequency] ?? 1), 0)
+
+    // Monthly-equivalent: normalize subscription amounts by cycle
+    const sub_amt = rpt_subscriptions.filter(s => !s.deletedAt)
+      .reduce((s, sub) => {
+        const amt = parseFloat(sub.amount)
+        if (sub.cycle === 'weekly')     return s + (amt * 52) / 12
+        if (sub.cycle === 'quarterly')  return s + amt / 3
+        if (sub.cycle === 'annual')     return s + amt / 12
+        return s + amt // monthly
+      }, 0)
+
+    // Monthly-equivalent: yearly expenses are inherently annual
+    const ye_amt = rpt_yearly_expenses.filter(y => !y.deletedAt)
+      .reduce((s, y) => s + parseFloat(y.amount) / 12, 0)
+
+    const committed = loans_amt + sip_amt + rd_amt + bills_amt + ins_amt + sub_amt + ye_amt
     const free      = Math.max(0, total_monthly_income - committed)
-    return { loans_amt, sip_amt, rd_amt, bills_amt, committed, free }
+    return { loans_amt, sip_amt, rd_amt, bills_amt, ins_amt, sub_amt, ye_amt, committed, free }
   })()
 
   // 4. Investment portfolio by type
@@ -810,6 +836,12 @@ export function ReportsPage() {
                           {commitments.bills_amt > 0 && (
                             <div className="bg-orange-400 h-full" style={{ width: `${commitments.bills_amt / total_monthly_income * 100}%` }} />
                           )}
+                          {commitments.ins_amt > 0 && (
+                            <div className="bg-cyan-400 h-full" style={{ width: `${commitments.ins_amt / total_monthly_income * 100}%` }} />
+                          )}
+                          {commitments.sub_amt > 0 && (
+                            <div className="bg-purple-400 h-full" style={{ width: `${commitments.sub_amt / total_monthly_income * 100}%` }} />
+                          )}
                           {commitments.free > 0 && (
                             <div className="bg-green-200 h-full flex-1" />
                           )}
@@ -819,6 +851,8 @@ export function ReportsPage() {
                           {commitments.sip_amt > 0  && <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-indigo-400 inline-block" /> SIPs</span>}
                           {commitments.rd_amt > 0   && <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-amber-400 inline-block" /> RDs</span>}
                           {commitments.bills_amt > 0 && <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-orange-400 inline-block" /> Bills</span>}
+                          {commitments.ins_amt > 0  && <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-cyan-400 inline-block" /> Insurance</span>}
+                          {commitments.sub_amt > 0  && <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-purple-400 inline-block" /> Subscriptions</span>}
                           <span className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span className="w-2 h-2 rounded-sm bg-green-200 inline-block" /> Free</span>
                         </div>
                       </div>
@@ -846,6 +880,24 @@ export function ReportsPage() {
                         <div className="flex items-center justify-between px-4 py-2.5">
                           <p className="text-sm text-gray-600 dark:text-gray-300">Bills</p>
                           <p className="text-sm font-semibold text-orange-500">{fmt_currency(commitments.bills_amt, settings.currencySymbol)}</p>
+                        </div>
+                      )}
+                      {commitments.ins_amt > 0 && (
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-600 dark:text-gray-300">Insurance <span className="text-xs font-normal text-gray-400">(monthly avg)</span></p>
+                          <p className="text-sm font-semibold text-cyan-600">{fmt_currency(commitments.ins_amt, settings.currencySymbol)}</p>
+                        </div>
+                      )}
+                      {commitments.sub_amt > 0 && (
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-600 dark:text-gray-300">Subscriptions <span className="text-xs font-normal text-gray-400">(monthly avg)</span></p>
+                          <p className="text-sm font-semibold text-purple-600">{fmt_currency(commitments.sub_amt, settings.currencySymbol)}</p>
+                        </div>
+                      )}
+                      {commitments.ye_amt > 0 && (
+                        <div className="flex items-center justify-between px-4 py-2.5">
+                          <p className="text-sm text-gray-600 dark:text-gray-300">Yearly expenses <span className="text-xs font-normal text-gray-400">(monthly avg)</span></p>
+                          <p className="text-sm font-semibold text-orange-400">{fmt_currency(commitments.ye_amt, settings.currencySymbol)}</p>
                         </div>
                       )}
                       <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-gray-800">

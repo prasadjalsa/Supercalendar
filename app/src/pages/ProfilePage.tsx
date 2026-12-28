@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { format } from 'date-fns'
+import { format, addMonths, addDays } from 'date-fns'
 import { downloadBackup, importData } from '../lib/backup'
 import { save_event_local } from '../lib/calendar'
 import { newRecord } from '../lib/db'
@@ -13,15 +13,16 @@ import { loadDemoData, clearDemoData, hasDemoData } from '../lib/demo'
 import { useAuth } from '../contexts/AuthContext'
 import {
   list_accounts, delete_account, compute_all_balances,
-  list_loans, delete_loan,
+  list_loans, delete_loan, save_loan,
   list_fds, delete_fd,
-  list_rds, delete_rd,
+  list_rds, delete_rd, save_rd,
   list_income_sources, delete_income_source,
   list_investments, delete_investment,
   list_bills, delete_bill, save_bill,
-  list_insurances, delete_insurance,
-  list_subscriptions, delete_subscription,
+  list_insurances, delete_insurance, save_insurance,
+  list_subscriptions, delete_subscription, save_subscription,
   list_yearly_expenses, delete_yearly_expense,
+  save_transaction,
 } from '../lib/money'
 import {
   loan_amortize, fd_maturity_date, fd_net_maturity,
@@ -46,7 +47,7 @@ import { fmt_currency, time_ago } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
 import type {
   InviteRecord, MemberPublicProfile, Account, CreditCard, Loan, FD, RD,
-  IncomeSource, Investment, Bill, CalendarEvent,
+  IncomeSource, Investment, Bill, CalendarEvent, Transaction,
   Insurance, Subscription, YearlyExpense,
 } from '../lib/types'
 
@@ -135,6 +136,7 @@ export function ProfilePage() {
   const [fin_loading,        set_fin_loading]        = useState(true)
   const [fin_error,          set_fin_error]          = useState<string | null>(null)
   const [fin_form,           set_fin_form]           = useState<FinOpenForm>(null)
+  const [advancing_id,       set_advancing_id]       = useState<string | null>(null)
   const [show_wizard,        set_show_wizard]        = useState(false)
 
   const is_admin = !!uid && uid === admin_uid
@@ -191,7 +193,128 @@ export function ProfilePage() {
     }
   }
 
-  async function handle_save_name() {
+  const INS_FREQ_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, annual: 12 }
+
+  async function handle_advance_insurance(ins: Insurance) {
+    set_advancing_id(ins.id)
+    try {
+      const step = INS_FREQ_MONTHS[ins.frequency] ?? 12
+      const next = addMonths(new Date(ins.nextDueDate + 'T12:00:00'), step)
+      await save_insurance({ ...ins, nextDueDate: format(next, 'yyyy-MM-dd'), updatedAt: new Date().toISOString() })
+      await load_finance()
+    } finally {
+      set_advancing_id(null)
+    }
+  }
+
+  async function handle_advance_subscription(sub: Subscription) {
+    set_advancing_id(sub.id)
+    try {
+      const base = new Date(sub.renewalDate + 'T12:00:00')
+      let next: Date
+      if      (sub.cycle === 'weekly')    next = addDays(base, 7)
+      else if (sub.cycle === 'quarterly') next = addMonths(base, 3)
+      else if (sub.cycle === 'annual')    next = addMonths(base, 12)
+      else                                next = addMonths(base, 1)
+      await save_subscription({ ...sub, renewalDate: format(next, 'yyyy-MM-dd'), updatedAt: new Date().toISOString() })
+      await load_finance()
+    } finally {
+      set_advancing_id(null)
+    }
+  }
+
+  // ── Transaction-logging helpers ───────────────────────────────────────────────
+
+  function make_tx_fields(
+    account_id: string,
+    amount: string,
+    note: string,
+    category: string,
+  ): Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'schemaVersion'> {
+    return {
+      date:                  format(new Date(), 'yyyy-MM-dd'),
+      amount,
+      type:                  'expense',
+      category,
+      tags:                  [],
+      paymentMethod:         null,
+      accountId:             account_id,
+      toAccountId:           null,
+      note,
+      attachment:            null,
+      recurringId:           null,
+      emiId:                 null,
+      originalTransactionId: null,
+      reimbursable:          false,
+      taxTag:                null,
+    }
+  }
+
+  async function handle_mark_bill_paid(bill: Bill) {
+    const ym = format(new Date(), 'yyyy-MM')
+    const existing = bill.monthlyStatus ?? []
+    const updated: Bill = {
+      ...bill,
+      monthlyStatus: [
+        ...existing.filter(s => s.yearMonth !== ym),
+        { yearMonth: ym, paid: true, paidDate: format(new Date(), 'yyyy-MM-dd') },
+      ],
+    }
+    await save_bill(updated)
+    if (bill.accountId) {
+      await save_transaction(newRecord<Transaction>(
+        make_tx_fields(bill.accountId, bill.amount, bill.name, 'Bills'),
+      ))
+    }
+    load_finance()
+  }
+
+  async function handle_log_loan_emi(loan: Loan) {
+    if (!loan.payingAccountId) return
+    set_advancing_id(loan.id)
+    try {
+      await save_transaction(newRecord<Transaction>(
+        make_tx_fields(loan.payingAccountId, loan.emiAmount, `${loan.name} EMI`, 'Bills'),
+      ))
+    } finally {
+      set_advancing_id(null)
+    }
+  }
+
+  async function handle_log_rd_installment(rd: RD) {
+    if (!rd.debitAccountId) return
+    const next = rd.installments.find(i => i.status === 'scheduled' || i.status === 'shifted')
+    if (!next) return
+    set_advancing_id(rd.id)
+    try {
+      const updated_rd: RD = {
+        ...rd,
+        installments: rd.installments.map(i =>
+          i.date === next.date ? { ...i, status: 'paid' as const } : i,
+        ),
+        updatedAt: new Date().toISOString(),
+      }
+      await save_rd(updated_rd)
+      await save_transaction(newRecord<Transaction>(
+        make_tx_fields(rd.debitAccountId, rd.monthlyInstallment, `${rd.name} installment`, 'Investment'),
+      ))
+      await load_finance()
+    } finally {
+      set_advancing_id(null)
+    }
+  }
+
+  async function handle_log_sip(inv: Investment) {
+    if (!inv.accountId || !inv.monthlyAmount) return
+    set_advancing_id(inv.id)
+    try {
+      await save_transaction(newRecord<Transaction>(
+        make_tx_fields(inv.accountId, inv.monthlyAmount, `${inv.name} SIP`, 'Investment'),
+      ))
+    } finally {
+      set_advancing_id(null)
+    }
+  }
     if (name_input.trim().length < 2) {
       set_name_error('Name must be at least 2 characters.')
       return
@@ -391,20 +514,6 @@ export function ProfilePage() {
     if (member_uid === admin_uid) return false
     if (is_admin) return true
     return inviter_of[member_uid] === uid
-  }
-
-  async function handle_mark_bill_paid(bill: Bill) {
-    const ym = format(new Date(), 'yyyy-MM')
-    const existing = bill.monthlyStatus ?? []
-    const updated: Bill = {
-      ...bill,
-      monthlyStatus: [
-        ...existing.filter(s => s.yearMonth !== ym),
-        { yearMonth: ym, paid: true, paidDate: format(new Date(), 'yyyy-MM-dd') },
-      ],
-    }
-    await save_bill(updated)
-    load_finance()
   }
 
   // Finance forms — render as full-screen overlays before the page content
@@ -829,6 +938,15 @@ export function ProfilePage() {
                         <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(parseFloat(balance), settings.currencySymbol)}</p>
                         <p className="text-xs text-gray-400 dark:text-gray-500">EMI {fmt_currency(parseFloat(l.emiAmount), settings.currencySymbol)}/mo</p>
                       </div>
+                      {l.payingAccountId && (
+                        <button
+                          onClick={() => void handle_log_loan_emi(l)}
+                          disabled={advancing_id === l.id}
+                          className="text-xs text-green-600 disabled:opacity-50"
+                        >
+                          {advancing_id === l.id ? '…' : 'Log EMI'}
+                        </button>
+                      )}
                       <button
                         onClick={() => set_fin_form({ kind: 'loan', initial: l })}
                         className="text-xs text-indigo-600"
@@ -898,6 +1016,15 @@ export function ProfilePage() {
                         <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{fmt_currency(parseFloat(net.toFixed(0)), settings.currencySymbol)}</p>
                         <p className="text-xs text-gray-400 dark:text-gray-500">{fmt_currency(parseFloat(r.monthlyInstallment), settings.currencySymbol)}/mo</p>
                       </div>
+                      {r.debitAccountId && r.installments.some(i => i.status === 'scheduled' || i.status === 'shifted') && (
+                        <button
+                          onClick={() => void handle_log_rd_installment(r)}
+                          disabled={advancing_id === r.id}
+                          className="text-xs text-green-600 disabled:opacity-50"
+                        >
+                          {advancing_id === r.id ? '…' : 'Log'}
+                        </button>
+                      )}
                       <button
                         onClick={() => set_fin_form({ kind: 'rd', initial: r })}
                         className="text-xs text-indigo-600"
@@ -974,6 +1101,15 @@ export function ProfilePage() {
                           {gain_pct >= 0 ? '+' : ''}{gain_pct.toFixed(1)}%
                         </p>
                       </div>
+                      {inv.type === 'sip' && inv.accountId && inv.monthlyAmount && (
+                        <button
+                          onClick={() => void handle_log_sip(inv)}
+                          disabled={advancing_id === inv.id}
+                          className="text-xs text-green-600 disabled:opacity-50"
+                        >
+                          {advancing_id === inv.id ? '…' : 'Log SIP'}
+                        </button>
+                      )}
                       <button
                         onClick={() => set_fin_form({ kind: 'investment', initial: inv })}
                         className="text-xs text-indigo-600"
@@ -1062,6 +1198,13 @@ export function ProfilePage() {
                       </p>
                     </div>
                     <button
+                      onClick={() => void handle_advance_insurance(ins)}
+                      disabled={advancing_id === ins.id}
+                      className="text-xs text-cyan-600 disabled:opacity-50"
+                    >
+                      {advancing_id === ins.id ? '…' : 'Renew'}
+                    </button>
+                    <button
                       onClick={() => set_fin_form({ kind: 'insurance', initial: ins })}
                       className="text-xs text-indigo-600"
                     >
@@ -1093,6 +1236,13 @@ export function ProfilePage() {
                         Renews {format(new Date(sub.renewalDate + 'T12:00:00'), 'd MMM')}
                       </p>
                     </div>
+                    <button
+                      onClick={() => void handle_advance_subscription(sub)}
+                      disabled={advancing_id === sub.id}
+                      className="text-xs text-cyan-600 disabled:opacity-50"
+                    >
+                      {advancing_id === sub.id ? '…' : 'Renew'}
+                    </button>
                     <button
                       onClick={() => set_fin_form({ kind: 'subscription', initial: sub })}
                       className="text-xs text-indigo-600"

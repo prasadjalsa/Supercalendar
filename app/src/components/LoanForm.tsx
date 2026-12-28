@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { format } from 'date-fns'
 import Decimal from 'decimal.js'
 import { newRecord } from '../lib/db'
-import { save_loan } from '../lib/money'
+import { save_loan, list_accounts } from '../lib/money'
 import { loan_emi } from '../lib/finance'
 import { useSettings } from '../hooks/useSettings'
-import type { Loan } from '../lib/types'
+import type { Loan, Account, CreditCard } from '../lib/types'
 
 interface LoanFormProps {
   initial?: Loan | null
@@ -47,6 +47,12 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
   const [saving,         set_saving]         = useState(false)
   const [deleting,       set_deleting]       = useState(false)
   const [confirm_delete, set_confirm_delete] = useState(false)
+  const [account_id,     set_account_id]     = useState(initial?.payingAccountId ?? '')
+  const [accounts,       set_accounts]       = useState<(Account | CreditCard)[]>([])
+
+  useEffect(() => {
+    list_accounts().then(accs => set_accounts(accs.filter(a => !a.deletedAt))).catch(() => undefined)
+  }, [])
 
   // Preview computed EMI
   const preview_emi = (() => {
@@ -90,7 +96,7 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
         emiAmount:     emi_amount,
         emiDay:        Math.max(1, Math.min(28, parseInt(emi_day) || 1)),
         startDate:     start_date,
-        payingAccountId: null,
+        payingAccountId: account_id || null,
         prepayments:   initial?.prepayments ?? [],
         rateChanges:   initial?.rateChanges ?? [],
         emiHolidays:   initial?.emiHolidays ?? [],
@@ -293,6 +299,20 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
                   </p>
                 </div>
               )}
+            </div>
+          )}
+
+          {accounts.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Paying account — optional</label>
+              <select
+                value={account_id}
+                onChange={e => set_account_id(e.target.value)}
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">None</option>
+                {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
             </div>
           )}
 

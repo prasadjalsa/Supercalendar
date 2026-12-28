@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { format, addMonths, getDaysInMonth, setDate } from 'date-fns'
 import { newRecord } from '../lib/db'
-import { save_rd } from '../lib/money'
+import { save_rd, list_accounts } from '../lib/money'
 import { useSettings } from '../hooks/useSettings'
-import type { RD, RdInstallment } from '../lib/types'
+import type { RD, RdInstallment, Account, CreditCard } from '../lib/types'
 
 interface RDFormProps {
   initial?: RD | null
@@ -30,8 +30,12 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
   const [saving,         set_saving]         = useState(false)
   const [deleting,       set_deleting]       = useState(false)
   const [confirm_delete, set_confirm_delete] = useState(false)
+  const [account_id,     set_account_id]     = useState(initial?.debitAccountId ?? '')
+  const [accounts,       set_accounts]       = useState<(Account | CreditCard)[]>([])
 
-  async function handle_save() {
+  useEffect(() => {
+    list_accounts().then(accs => set_accounts(accs.filter(a => !a.deletedAt))).catch(() => undefined)
+  }, [])
     if (!name.trim()) { set_error('Name is required.'); return }
     if (!bank.trim()) { set_error('Bank is required.'); return }
     const amount = parseFloat(installment)
@@ -70,7 +74,7 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
         startDate:         start_date,
         tenureMonths:      n,
         debitDay:          day,
-        debitAccountId:    null,
+        debitAccountId:    account_id || null,
         debitShiftRule:    'none',
         installments,
         penaltyRate:       penalty_rate || '2',
@@ -213,6 +217,20 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
             <p className="text-xs text-gray-400 dark:text-gray-500">
               {parseInt(tenure)} installment dates will be generated automatically.
             </p>
+          )}
+
+          {accounts.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Debit account — optional</label>
+              <select
+                value={account_id}
+                onChange={e => set_account_id(e.target.value)}
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">None</option>
+                {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </div>
           )}
 
           {error && <p className="text-sm text-red-500">{error}</p>}

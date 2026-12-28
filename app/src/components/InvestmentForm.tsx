@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { newRecord } from '../lib/db'
-import { save_investment } from '../lib/money'
+import { save_investment, list_accounts } from '../lib/money'
 import { useSettings } from '../hooks/useSettings'
-import type { Investment, InvestmentType } from '../lib/types'
+import type { Investment, InvestmentType, Account, CreditCard } from '../lib/types'
 
 interface InvestmentFormProps {
   initial?: Investment | null
@@ -33,8 +33,12 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
   const [saving,         set_saving]         = useState(false)
   const [deleting,       set_deleting]       = useState(false)
   const [confirm_delete, set_confirm_delete] = useState(false)
+  const [account_id,     set_account_id]     = useState(initial?.accountId ?? '')
+  const [accounts,       set_accounts]       = useState<(Account | CreditCard)[]>([])
 
-  const is_sip = inv_type === 'sip'
+  useEffect(() => {
+    list_accounts().then(accs => set_accounts(accs.filter(a => !a.deletedAt))).catch(() => undefined)
+  }, [])
 
   // Gain/loss preview
   const gain_pct = (() => {
@@ -65,7 +69,7 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
         sipDay:       is_sip ? Math.max(1, Math.min(28, parseInt(sip_day) || 1)) : null,
         invested:     String(inv),
         currentValue: String(cur),
-        accountId:    initial?.accountId ?? null,
+        accountId:    account_id || null,
       }
       const record: Investment = initial
         ? { ...initial, ...fields, updatedAt: new Date().toISOString() }
@@ -192,6 +196,20 @@ export function InvestmentForm({ initial, onSave, onClose, onDelete }: Investmen
               <p className={`text-xs mt-0.5 ${gain_pct >= 0 ? 'text-green-500 dark:text-green-400' : 'text-red-400 dark:text-red-300'}`}>
                 {gain_pct >= 0 ? 'Gain' : 'Loss'} of {settings.currencySymbol}{Math.abs(parseFloat(current_val) - parseFloat(invested)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
               </p>
+            </div>
+          )}
+
+          {accounts.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Debit account — optional</label>
+              <select
+                value={account_id}
+                onChange={e => set_account_id(e.target.value)}
+                className="w-full text-base border border-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">None</option>
+                {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
             </div>
           )}
 

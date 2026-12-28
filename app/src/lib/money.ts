@@ -126,15 +126,40 @@ export async function compute_balance(account_id: string): Promise<number> {
   return balance
 }
 
-// Returns the manually-set balance for each non-deleted account.
-// openingBalance is treated as the current balance — updated by the user via AccountForm
-// or inline bill-payment actions (CC cards).
+// Computes balances for all non-deleted accounts.
+// CC accounts: use openingBalance directly (managed via MoneyPage statement entry).
+// Bank/savings/cash accounts: openingBalance acts as the starting seed; transactions
+// are applied on top so the balance stays current as the user logs entries.
 export async function compute_all_balances(): Promise<Record<string, number>> {
   const accounts = await list_accounts()
   const balances: Record<string, number> = {}
+  const cc_ids = new Set<string>()
+
   for (const a of accounts) {
+    if (a.deletedAt !== null) continue
     balances[a.id] = parseFloat(a.openingBalance) || 0
+    if (a.type === 'credit_card') cc_ids.add(a.id)
   }
+
+  // Apply transactions only to non-CC accounts to avoid conflicting with
+  // the MoneyPage statement-based balance management for CC cards.
+  const all_txns = await db.transactions.filter(t => t.deletedAt === null).toArray()
+  for (const t of all_txns) {
+    const amount = parseFloat(t.amount) || 0
+
+    if (!cc_ids.has(t.accountId) && t.accountId in balances) {
+      if (t.type === 'income' || t.type === 'refund' || t.type === 'cashback') {
+        balances[t.accountId] += amount
+      } else if (t.type === 'expense' || t.type === 'transfer') {
+        balances[t.accountId] -= amount
+      }
+    }
+
+    if (t.toAccountId && !cc_ids.has(t.toAccountId) && t.toAccountId in balances) {
+      balances[t.toAccountId] += amount
+    }
+  }
+
   return balances
 }
 
