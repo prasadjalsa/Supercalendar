@@ -164,7 +164,7 @@ export function compute_forecast(
   loans: Loan[],
   fds: FD[],
   rds: RD[],
-  card_emis: CardEMI[],
+  _card_emis: CardEMI[],
   all_txns: Transaction[],
   income_sources: IncomeSource[],
   today: string,

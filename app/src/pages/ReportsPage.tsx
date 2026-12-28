@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { format, addMonths } from 'date-fns'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   ReferenceLine, Line, ComposedChart,
 } from 'recharts'
 import {
