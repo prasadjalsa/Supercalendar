@@ -351,7 +351,6 @@ export interface AppSettings {
   quietHoursEnd: string     // HH:MM
   backupReminderDays: number
   lastBackupAt: string | null
-  setupWizardDone: boolean
   notificationsEnabled: boolean
   defaultReminderOffsets: number[]  // minutes before event
   reminderHorizonDays: number              // how far ahead to schedule reminder jobs (7/14/30/60)

@@ -16,7 +16,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   quietHoursEnd: '07:00',
   backupReminderDays: 7,
   lastBackupAt: null,
-  setupWizardDone: false,
   notificationsEnabled: false,
   defaultReminderOffsets: [1440, 480], // 24 h before and 8 h (morning of)
   reminderHorizonDays: 30,
