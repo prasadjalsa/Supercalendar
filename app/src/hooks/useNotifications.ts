@@ -15,7 +15,7 @@ import {
 import { build_financial_reminders } from '../lib/financial_reminders'
 import { list_tasks, list_task_logs_for_task, build_task_carry_reminders } from '../lib/tasks'
 import { getSettings } from '../lib/settings'
-import { format } from 'date-fns'
+import { format, addDays } from 'date-fns'
 
 // Sets up FCM registration, in-app reminder polling, and foreground messaging
 // for the authenticated user. Runs once on sign-in.
