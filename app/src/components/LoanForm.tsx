@@ -26,6 +26,20 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
   const [emi_day,      set_emi_day]      = useState(String(initial?.emiDay ?? 1))
   const [start_date,   set_start_date]   = useState(initial?.startDate ?? today_str)
 
+  // Detect whether the stored emiAmount was previously customised
+  const [emi_mode, set_emi_mode] = useState<'calculated' | 'custom'>(() => {
+    if (!initial) return 'calculated'
+    try {
+      const calc = loan_emi(
+        new Decimal(initial.principal),
+        new Decimal(initial.interestRate).div(1200),
+        initial.tenureMonths,
+      )
+      return Math.abs(calc.toNumber() - parseFloat(initial.emiAmount)) > 1 ? 'custom' : 'calculated'
+    } catch { return 'calculated' }
+  })
+  const [custom_emi, set_custom_emi] = useState(initial?.emiAmount ?? '')
+
   const [error,          set_error]          = useState('')
   const [saving,         set_saving]         = useState(false)
   const [deleting,       set_deleting]       = useState(false)
@@ -53,10 +67,16 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
     if (!p || p <= 0) { set_error('Enter a valid principal amount.'); return }
     if (!r || r <= 0) { set_error('Enter a valid interest rate.'); return }
     if (!n || n <= 0) { set_error('Enter a valid tenure.'); return }
+    if (emi_mode === 'custom') {
+      const cv = parseFloat(custom_emi)
+      if (!cv || cv <= 0) { set_error('Enter a valid custom EMI amount.'); return }
+    }
     set_error('')
     set_saving(true)
     try {
-      const emi_amount = loan_emi(new Decimal(p), new Decimal(r).div(1200), n).toFixed(2)
+      const emi_amount = emi_mode === 'custom'
+        ? parseFloat(custom_emi).toFixed(2)
+        : loan_emi(new Decimal(p), new Decimal(r).div(1200), n).toFixed(2)
       const fields: Omit<Loan, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'schemaVersion'> = {
         name:          name.trim(),
         lender:        lender.trim(),
@@ -212,9 +232,52 @@ export function LoanForm({ initial, onSave, onClose, onDelete }: LoanFormProps) 
           </div>
 
           {preview_emi && (
-            <div className="bg-indigo-50 rounded-xl px-4 py-3">
-              <p className="text-xs text-indigo-600 font-medium">Computed EMI</p>
-              <p className="text-lg font-semibold text-indigo-900">₹{parseInt(preview_emi).toLocaleString('en-IN')} / month</p>
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-medium text-gray-500">EMI amount</label>
+                <div className="flex gap-1">
+                  {(['calculated', 'custom'] as const).map(m => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        if (m === 'custom' && !custom_emi) set_custom_emi(preview_emi)
+                        set_emi_mode(m)
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                        emi_mode === m
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      {m === 'calculated' ? 'Calculated' : 'Custom'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {emi_mode === 'calculated' ? (
+                <div className="bg-indigo-50 rounded-xl px-4 py-3">
+                  <p className="text-lg font-semibold text-indigo-900">
+                    ₹{parseInt(preview_emi).toLocaleString('en-IN')} / month
+                  </p>
+                  <p className="text-xs text-indigo-500 mt-0.5">From formula — tap Custom to override</p>
+                </div>
+              ) : (
+                <div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={custom_emi}
+                    onChange={e => set_custom_emi(e.target.value)}
+                    placeholder={preview_emi}
+                    className="w-full text-base border border-amber-300 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">
+                    Formula gives ₹{parseInt(preview_emi).toLocaleString('en-IN')} — enter your actual EMI
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
