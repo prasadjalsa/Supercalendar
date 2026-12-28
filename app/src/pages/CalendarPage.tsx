@@ -590,14 +590,20 @@ export function CalendarPage() {
               style={{ backgroundColor: EVENT_COLORS[ev.type] }}
             />
           ))}
-          {has_fin && (() => {
-            const unique_hexes = [...new Set(
-              (fin_dates_map[day_str] ?? []).map(fd => fin_color(fd.kind).hex)
-            )].slice(0, 2)
-            return unique_hexes.map((hex, i) => (
-              <span key={i} className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: hex }} />
-            ))
-          })()}
+          {has_fin && (fin_dates_map[day_str] ?? []).slice(0, 3).map((fd, i) => {
+            const hex    = fin_color(fd.kind).hex
+            const is_done = fd.status === 'paid' || fd.status === 'confirmed'
+            return (
+              <span
+                key={i}
+                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                style={is_done
+                  ? { border: `1.5px solid ${hex}`, backgroundColor: 'transparent' }
+                  : { backgroundColor: hex }
+                }
+              />
+            )
+          })}
           {has_tasks && (
             <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-teal-400" />
           )}
