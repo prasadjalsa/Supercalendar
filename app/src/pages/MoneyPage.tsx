@@ -27,9 +27,10 @@ export function MoneyPage() {
   const [editing_account,   set_editing_account]   = useState<Account | CreditCard | null>(null)
 
   // Per-card inline state for statement entry and payments
-  const [stmt_input,    set_stmt_input]    = useState<Record<string, string>>({})
-  const [pay_input,     set_pay_input]     = useState<Record<string, string>>({})
-  const [pay_saving,    set_pay_saving]    = useState<string | null>(null)
+  const [stmt_input,      set_stmt_input]      = useState<Record<string, string>>({})
+  const [pay_input,       set_pay_input]       = useState<Record<string, string>>({})
+  const [pay_saving,      set_pay_saving]      = useState<string | null>(null)
+  const [editing_stmt_id, set_editing_stmt_id] = useState<string | null>(null)
 
   useEffect(() => { load_data() }, [refresh_key])
 
@@ -63,6 +64,23 @@ export function MoneyPage() {
     set_pay_saving(cc.id)
     await save_account(updated)
     set_stmt_input(prev => ({ ...prev, [cc.id]: '' }))
+    set_pay_saving(null)
+    load_data()
+  }
+
+  // Update only the billed amount on an existing statement — preserves paid amount and close date.
+  async function handle_edit_statement(cc: CreditCard) {
+    const amount = stmt_input[cc.id] ?? ''
+    if (!parseFloat(amount)) return
+    const updated: CreditCard = {
+      ...cc,
+      lastStatementAmount: amount,
+      updatedAt:           new Date().toISOString(),
+    }
+    set_pay_saving(cc.id)
+    await save_account(updated)
+    set_stmt_input(prev => ({ ...prev, [cc.id]: '' }))
+    set_editing_stmt_id(null)
     set_pay_saving(null)
     load_data()
   }
@@ -197,14 +215,52 @@ export function MoneyPage() {
                                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Last statement</p>
                                 <p className="text-xs text-gray-400 mt-0.5">Due {bill_due}</p>
                               </div>
-                              <p className={`text-sm font-bold ${billed_remaining > 0 ? 'text-orange-600' : 'text-green-600'}`}>
-                                {billed_remaining > 0 ? `${fmt_inr(billed_remaining)} remaining` : 'Paid ✓'}
-                              </p>
+                              <div className="flex items-center gap-2">
+                                <p className={`text-sm font-bold ${billed_remaining > 0 ? 'text-orange-600' : 'text-green-600'}`}>
+                                  {billed_remaining > 0 ? `${fmt_inr(billed_remaining)} remaining` : 'Paid ✓'}
+                                </p>
+                                <button
+                                  onClick={() => {
+                                    set_stmt_input(prev => ({ ...prev, [cc.id]: cc.lastStatementAmount ?? '' }))
+                                    set_editing_stmt_id(cc.id)
+                                  }}
+                                  className="text-xs text-gray-400 hover:text-gray-600"
+                                >
+                                  Edit
+                                </button>
+                              </div>
                             </div>
                             {billed_paid > 0 && billed_remaining > 0 && (
                               <p className="text-xs text-gray-400">{fmt_inr(billed_paid)} paid of {fmt_inr(billed_amount)}</p>
                             )}
-                            {billed_remaining > 0 && (
+                            {/* Inline bill amount editor */}
+                            {editing_stmt_id === cc.id && (
+                              <div className="flex gap-2 items-center pt-1">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={stmt_input[cc.id] ?? ''}
+                                  onChange={e => set_stmt_input(prev => ({ ...prev, [cc.id]: e.target.value }))}
+                                  placeholder="Bill amount (₹)"
+                                  className="flex-1 text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                                  autoFocus
+                                />
+                                <button
+                                  onClick={() => handle_edit_statement(cc)}
+                                  disabled={pay_saving === cc.id}
+                                  className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1.5 rounded-lg disabled:opacity-50"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  onClick={() => set_editing_stmt_id(null)}
+                                  className="text-xs text-gray-400 px-1"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            )}
+                            {billed_remaining > 0 && editing_stmt_id !== cc.id && (
                               <div className="flex gap-2 items-center pt-1">
                                 <input
                                   type="text"

@@ -260,7 +260,8 @@ export interface IncomeSource extends BaseRecord {
   type: 'fixed' | 'variable'
   expectedAmount: string
   rruleString: string
-  // safeEstimateAmount is computed at forecast time, not stored
+  // Per-month overrides: when present for a yearMonth, replaces expectedAmount in the forecast.
+  monthlyOverrides?: Array<{ yearMonth: string; amount: string }>
 }
 
 export interface BillMonthStatus {

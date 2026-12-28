@@ -8,11 +8,11 @@ import {
 import {
   list_accounts, compute_all_balances,
   list_loans, list_fds, list_rds, list_card_emis,
-  list_income_sources,
+  list_income_sources, save_income_source,
 } from '../lib/money'
 import { compute_forecast, monthly_summary } from '../lib/forecast'
 import type { MonthSummary } from '../lib/forecast'
-import type { ForecastItem } from '../lib/types'
+import type { ForecastItem, IncomeSource } from '../lib/types'
 
 function fmt_inr_compact(n: number): string {
   if (Math.abs(n) >= 100000) return `₹${(n / 100000).toFixed(1)}L`
@@ -38,6 +38,11 @@ export function ReportsPage() {
   const [total_balance, set_total_balance] = useState(0)
 
   const [expanded_month, set_expanded_month] = useState<string | null>(null)
+
+  const [income_sources,   set_income_sources]   = useState<IncomeSource[]>([])
+  // key = `${source_id}:${year_month}`
+  const [editing_override, set_editing_override] = useState<string | null>(null)
+  const [override_input,   set_override_input]   = useState('')
 
   const [what_if_items,     set_what_if_items]     = useState<WhatIfItem[]>([])
   const [show_what_if_form, set_show_what_if_form] = useState(false)
@@ -75,6 +80,7 @@ export function ReportsPage() {
         acc_map.get(id)?.type === 'credit_card' ? s : s + b, 0,
       )
       set_total_balance(agg_balance)
+      set_income_sources(sources)
 
       const forecast_items = compute_forecast(
         12, acc, loans, fds, rds, emis, sources, today_str,
@@ -117,6 +123,21 @@ export function ReportsPage() {
 
   function remove_what_if(id: string) {
     set_what_if_items(prev => prev.filter(w => w.id !== id))
+  }
+
+  async function save_override(source_id: string, year_month: string) {
+    const src = income_sources.find(s => s.id === source_id)
+    if (!src) return
+    const amount = parseFloat(override_input)
+    if (!amount || isNaN(amount)) { set_editing_override(null); return }
+    const existing = src.monthlyOverrides ?? []
+    const updated_overrides = [
+      ...existing.filter(o => o.yearMonth !== year_month),
+      { yearMonth: year_month, amount: amount.toFixed(2) },
+    ]
+    await save_income_source({ ...src, monthlyOverrides: updated_overrides })
+    set_editing_override(null)
+    await load_forecast()
   }
 
   // Build chart data
@@ -315,16 +336,58 @@ export function ReportsPage() {
                               </div>
                             )}
                             {s.items.map((item, idx) => {
-                              const amount = parseFloat(item.amount)
+                              const amount      = parseFloat(item.amount)
+                              const is_income   = income_sources.some(src => src.id === item.source)
+                              const edit_key    = `${item.source}:${s.year_month}`
+                              const is_editing  = editing_override === edit_key
                               return (
                                 <div key={idx} className="flex items-center justify-between px-4 py-2.5">
                                   <div className="flex-1 min-w-0">
                                     <p className="text-sm text-gray-700 truncate">{item.label}</p>
                                     <p className="text-xs text-gray-400">{format(new Date(item.date + 'T12:00:00'), 'd MMM')}{item.confidence === 'estimated' ? ' · est.' : ''}</p>
                                   </div>
-                                  <p className={`text-sm font-semibold flex-shrink-0 ml-3 ${amount >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                    {amount >= 0 ? '+' : '−'}{fmt_inr(Math.abs(amount))}
-                                  </p>
+                                  {is_editing ? (
+                                    <div className="flex items-center gap-1.5 flex-shrink-0 ml-3">
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={override_input}
+                                        onChange={e => set_override_input(e.target.value)}
+                                        className="w-24 text-sm text-right border border-indigo-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                        autoFocus
+                                      />
+                                      <button
+                                        onClick={() => void save_override(item.source, s.year_month)}
+                                        className="text-xs font-semibold text-white bg-indigo-600 px-2 py-1 rounded-lg"
+                                      >
+                                        ✓
+                                      </button>
+                                      <button
+                                        onClick={() => set_editing_override(null)}
+                                        className="text-xs text-gray-400 px-1 py-1"
+                                      >
+                                        ✕
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-2 flex-shrink-0 ml-3">
+                                      <p className={`text-sm font-semibold ${amount >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                        {amount >= 0 ? '+' : '−'}{fmt_inr(Math.abs(amount))}
+                                      </p>
+                                      {is_income && (
+                                        <button
+                                          onClick={() => {
+                                            set_override_input(Math.abs(amount).toFixed(0))
+                                            set_editing_override(edit_key)
+                                          }}
+                                          className="text-gray-300 hover:text-gray-500 text-xs leading-none"
+                                          aria-label="Override amount"
+                                        >
+                                          ✎
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                               )
                             })}

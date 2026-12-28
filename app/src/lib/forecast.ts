@@ -196,7 +196,10 @@ export function compute_forecast(
     const dates = rrule_dates_in_range(src.rruleString, range_start, range_end)
     const confidence: 'fixed' | 'estimated' = src.type === 'fixed' ? 'fixed' : 'estimated'
     for (const d of dates) {
-      add_item(d, src.id, '', src.expectedAmount, src.name, confidence)
+      const ym = d.slice(0, 7)
+      const override = src.monthlyOverrides?.find(o => o.yearMonth === ym)
+      const amount = override ? override.amount : src.expectedAmount
+      add_item(d, src.id, '', amount, src.name, confidence)
     }
   }
 
