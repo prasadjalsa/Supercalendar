@@ -278,7 +278,11 @@ export function compute_financial_dates(
     if (src.deletedAt) continue
     const dates = rrule_dates_in_range(src.rruleString, range_start, range_end)
     for (const date of dates) {
-      add(date, 'income', src.id, src.expectedAmount, src.name, '')
+      const ym     = date.slice(0, 7)
+      const logged = src.monthlyStatus?.find(s => s.yearMonth === ym)
+      const amount = logged?.actualAmount ?? src.expectedAmount
+      const status: FinancialDateStatus = logged ? 'paid' : 'expected'
+      add(date, 'income', src.id, amount, src.name, '', status)
     }
   }
 

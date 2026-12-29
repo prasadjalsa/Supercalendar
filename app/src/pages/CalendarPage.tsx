@@ -16,19 +16,25 @@ import {
 import {
   list_tasks, save_task_log, tasks_due_on, new_task_log,
 } from '../lib/tasks'
-import { db, live } from '../lib/db'
+import { db, live, newRecord } from '../lib/db'
 import { useAuth } from '../contexts/AuthContext'
 import {
   list_accounts, list_loans, list_fds, list_rds, list_card_emis, list_bills,
   list_investments, list_income_sources,
   list_insurances, list_subscriptions,
+  save_bill, save_rd, save_insurance, save_subscription,
+  save_income_source, save_transaction,
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
 import { fmt_currency } from '../lib/settings'
 import { useSettings } from '../hooks/useSettings'
 import { SyncIndicator } from '../components/SyncIndicator'
-import type { CalendarEvent, FinancialDate, FinancialDateKind, Task, TaskLog } from '../lib/types'
+import type {
+  CalendarEvent, FinancialDate, FinancialDateKind, Task, TaskLog,
+  Loan, Bill, RD, Investment, Insurance, Subscription, IncomeSource,
+  Account, CreditCard, Transaction,
+} from '../lib/types'
 // ── Types ────────────────────────────────────────────────────────────────────
 
 type MainView     = 'calendar' | 'list'
@@ -146,6 +152,26 @@ export function CalendarPage() {
   // accounts map for account-name resolution in list grouping
   const [acc_name_map,  set_acc_name_map]  = useState<Record<string, string>>({})
 
+  // ── Finance objects (for action buttons on financial event cards)
+  const [fin_loans,         set_fin_loans]         = useState<Loan[]>([])
+  const [fin_bills,         set_fin_bills]         = useState<Bill[]>([])
+  const [fin_rds,           set_fin_rds]           = useState<RD[]>([])
+  const [fin_investments,   set_fin_investments]   = useState<Investment[]>([])
+  const [fin_insurances,    set_fin_insurances]    = useState<Insurance[]>([])
+  const [fin_subscriptions, set_fin_subscriptions] = useState<Subscription[]>([])
+  const [fin_income,        set_fin_income]        = useState<IncomeSource[]>([])
+  const [fin_accounts,      set_fin_accounts]      = useState<(Account | CreditCard)[]>([])
+  const [action_saving,     set_action_saving]     = useState<string | null>(null)
+  const [pick_account_for,  set_pick_account_for]  = useState<
+    | { type: 'bill'; bill: Bill }
+    | { type: 'loan'; loan: Loan }
+    | null
+  >(null)
+  const [income_log_for,    set_income_log_for]    = useState<
+    | { source: IncomeSource; amount: string }
+    | null
+  >(null)
+
   const today_str = format(new Date(), 'yyyy-MM-dd')
   const year  = current.getFullYear()
   const month = current.getMonth() + 1
@@ -175,6 +201,14 @@ export function CalendarPage() {
         list_investments(), list_income_sources(),
         list_insurances(), list_subscriptions(),
       ])
+      set_fin_accounts(acc)
+      set_fin_loans(loans)
+      set_fin_bills(bills)
+      set_fin_rds(rds)
+      set_fin_investments(investments)
+      set_fin_insurances(insurances)
+      set_fin_subscriptions(subscriptions)
+      set_fin_income(income_sources)
       const fin = compute_financial_dates(range_start, range_end, acc, loans, fds, rds, emis, bills, investments, income_sources, insurances, subscriptions)
       const fmap: Record<string, FinancialDate[]> = {}
       for (const fd of fin) {
@@ -410,6 +444,170 @@ export function CalendarPage() {
     }
   }
 
+  // ── Financial action handlers ─────────────────────────────────────────────
+
+  async function make_tx(account_id: string, amount: string, type: 'income' | 'expense', note: string, date: string): Promise<void> {
+    const tx: Transaction = {
+      ...newRecord(),
+      date,
+      amount,
+      type,
+      category: null,
+      tags: [],
+      paymentMethod: null,
+      accountId: account_id,
+      toAccountId: null,
+      note,
+      attachment: null,
+      recurringId: null,
+      emiId: null,
+      originalTransactionId: null,
+      reimbursable: false,
+      taxTag: null,
+    }
+    await save_transaction(tx)
+  }
+
+  function handle_mark_bill_paid(fd: FinancialDate) {
+    const bill = fin_bills.find(b => b.id === fd.sourceId)
+    if (!bill) return
+    if (bill.accountId) {
+      void do_mark_bill_paid(bill, bill.accountId)
+    } else {
+      set_pick_account_for({ type: 'bill', bill })
+    }
+  }
+
+  async function do_mark_bill_paid(bill: Bill, account_id: string) {
+    set_action_saving(bill.id)
+    try {
+      const ym = selected_date.slice(0, 7)
+      if (!bill.monthlyStatus.find(s => s.yearMonth === ym)) {
+        await save_bill({ ...bill, monthlyStatus: [...bill.monthlyStatus, { yearMonth: ym, paid: true, paidDate: selected_date }] })
+      }
+      await make_tx(account_id, bill.amount, 'expense', `${bill.name} – bill payment`, selected_date)
+      set_pick_account_for(null)
+      await load_month()
+    } catch { /* non-critical */ } finally {
+      set_action_saving(null)
+    }
+  }
+
+  function handle_log_loan_emi(fd: FinancialDate) {
+    const loan = fin_loans.find(l => l.id === fd.sourceId)
+    if (!loan) return
+    if (loan.payingAccountId) {
+      void do_log_loan_emi(loan, loan.payingAccountId)
+    } else {
+      set_pick_account_for({ type: 'loan', loan })
+    }
+  }
+
+  async function do_log_loan_emi(loan: Loan, account_id: string) {
+    set_action_saving(loan.id)
+    try {
+      await make_tx(account_id, loan.emiAmount, 'expense', `${loan.name} – EMI`, selected_date)
+      set_pick_account_for(null)
+      await load_month()
+    } catch { /* non-critical */ } finally {
+      set_action_saving(null)
+    }
+  }
+
+  async function handle_log_rd(fd: FinancialDate) {
+    const rd = fin_rds.find(r => r.id === fd.sourceId)
+    if (!rd) return
+    set_action_saving(rd.id)
+    try {
+      const updated_installments = rd.installments.map(inst =>
+        inst.date === selected_date && inst.status === 'scheduled'
+          ? { ...inst, status: 'paid' as const }
+          : inst
+      )
+      await save_rd({ ...rd, installments: updated_installments })
+      if (rd.debitAccountId) {
+        await make_tx(rd.debitAccountId, rd.monthlyInstallment, 'expense', `${rd.name} – installment`, selected_date)
+      }
+      await load_month()
+    } catch { /* non-critical */ } finally {
+      set_action_saving(null)
+    }
+  }
+
+  async function handle_log_sip(fd: FinancialDate) {
+    const inv = fin_investments.find(i => i.id === fd.sourceId)
+    if (!inv?.accountId || !inv.monthlyAmount) return
+    set_action_saving(inv.id)
+    try {
+      await make_tx(inv.accountId, inv.monthlyAmount, 'expense', `${inv.name} – SIP`, selected_date)
+      await load_month()
+    } catch { /* non-critical */ } finally {
+      set_action_saving(null)
+    }
+  }
+
+  async function handle_renew_insurance(fd: FinancialDate) {
+    const ins = fin_insurances.find(i => i.id === fd.sourceId)
+    if (!ins) return
+    set_action_saving(ins.id)
+    try {
+      const freq_months: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, annual: 12 }
+      const months = freq_months[ins.frequency] ?? 12
+      const new_date = format(addMonths(new Date(ins.nextDueDate + 'T00:00:00'), months), 'yyyy-MM-dd')
+      await save_insurance({ ...ins, nextDueDate: new_date })
+      await load_month()
+    } catch { /* non-critical */ } finally {
+      set_action_saving(null)
+    }
+  }
+
+  async function handle_renew_subscription(fd: FinancialDate) {
+    const sub = fin_subscriptions.find(s => s.id === fd.sourceId)
+    if (!sub) return
+    set_action_saving(sub.id)
+    try {
+      let new_date: string
+      if (sub.cycle === 'weekly') {
+        new_date = format(addDays(new Date(sub.renewalDate + 'T00:00:00'), 7), 'yyyy-MM-dd')
+      } else {
+        const cycle_months: Record<string, number> = { monthly: 1, quarterly: 3, annual: 12 }
+        const months = cycle_months[sub.cycle] ?? 1
+        new_date = format(addMonths(new Date(sub.renewalDate + 'T00:00:00'), months), 'yyyy-MM-dd')
+      }
+      await save_subscription({ ...sub, renewalDate: new_date })
+      await load_month()
+    } catch { /* non-critical */ } finally {
+      set_action_saving(null)
+    }
+  }
+
+  async function confirm_log_income() {
+    if (!income_log_for) return
+    const { source, amount } = income_log_for
+    set_action_saving(source.id)
+    try {
+      const ym = selected_date.slice(0, 7)
+      const existing = source.monthlyStatus ?? []
+      const updated_status = existing.find(s => s.yearMonth === ym)
+        ? existing.map(s => s.yearMonth === ym ? { ...s, actualAmount: amount, loggedDate: selected_date } : s)
+        : [...existing, { yearMonth: ym, actualAmount: amount, loggedDate: selected_date }]
+      await save_income_source({ ...source, monthlyStatus: updated_status })
+      await load_month()
+      set_income_log_for(null)
+    } catch { /* non-critical */ } finally {
+      set_action_saving(null)
+    }
+  }
+
+  function confirm_pick_account(account_id: string) {
+    if (!pick_account_for) return
+    if (pick_account_for.type === 'bill') {
+      void do_mark_bill_paid(pick_account_for.bill, account_id)
+    } else if (pick_account_for.type === 'loan') {
+      void do_log_loan_emi(pick_account_for.loan, account_id)
+    }
+  }
+
   // Navigate prev/next based on current view
   function nav_prev() {
     if (cal_sub === 'month') set_current(subMonths(current, 1))
@@ -515,15 +713,59 @@ export function CalendarPage() {
             <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-2">Financial</p>
             <div className="space-y-1.5">
               {(fin_dates_map[selected_date] ?? []).map((fd, i) => {
-                const c          = fin_color(fd.kind)
-                const is_inflow  = fd.kind === 'income' || fd.kind === 'fd_maturity' || fd.kind === 'rd_maturity'
+                const c         = fin_color(fd.kind)
+                const is_inflow = fd.kind === 'income' || fd.kind === 'fd_maturity' || fd.kind === 'rd_maturity'
+                const is_paid   = fd.status === 'paid'
+                const saving    = action_saving === fd.sourceId
+                const action_btn = (() => {
+                  if (is_paid) return <span className="text-xs font-semibold text-green-600 dark:text-green-400">Paid ✓</span>
+                  if (fd.kind === 'loan_emi') return (
+                    <button disabled={saving} onClick={() => handle_log_loan_emi(fd)} className="text-xs font-semibold text-white bg-rose-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log EMI'}</button>
+                  )
+                  if (fd.kind === 'bill_due') return (
+                    <button disabled={saving} onClick={() => handle_mark_bill_paid(fd)} className="text-xs font-semibold text-white bg-pink-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Mark paid'}</button>
+                  )
+                  if (fd.kind === 'rd_debit') return (
+                    <button disabled={saving} onClick={() => void handle_log_rd(fd)} className="text-xs font-semibold text-white bg-orange-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log'}</button>
+                  )
+                  if (fd.kind === 'sip') {
+                    const inv = fin_investments.find(inv_item => inv_item.id === fd.sourceId)
+                    if (!inv?.accountId || !inv.monthlyAmount) return null
+                    return (
+                      <button disabled={saving} onClick={() => void handle_log_sip(fd)} className="text-xs font-semibold text-white bg-indigo-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log SIP'}</button>
+                    )
+                  }
+                  if (fd.kind === 'insurance_premium') return (
+                    <button disabled={saving} onClick={() => void handle_renew_insurance(fd)} className="text-xs font-semibold text-white bg-cyan-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Renew'}</button>
+                  )
+                  if (fd.kind === 'subscription_renewal') return (
+                    <button disabled={saving} onClick={() => void handle_renew_subscription(fd)} className="text-xs font-semibold text-white bg-purple-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Renew'}</button>
+                  )
+                  if (fd.kind === 'income') {
+                    const src = fin_income.find(s => s.id === fd.sourceId)
+                    if (!src) return null
+                    return (
+                      <button disabled={saving} onClick={() => set_income_log_for({ source: src, amount: fd.amount })} className="text-xs font-semibold text-white bg-green-600 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log'}</button>
+                    )
+                  }
+                  return null
+                })()
                 return (
-                  <div key={i} className={`flex items-center justify-between rounded-xl px-3 py-2.5 border ${c.bg} ${c.border}`}>
-                    <p className="text-sm text-gray-700 dark:text-gray-200">{fd.label || FIN_DATE_LABELS[fd.kind] || fd.kind}</p>
-                    {fd.amount && fd.amount !== '0' && (
-                      <p className={`text-sm font-semibold ${c.text}`}>
-                        {is_inflow ? '+' : ''}{fmt_currency(parseFloat(fd.amount), settings.currencySymbol)}
+                  <div key={i} className={`rounded-xl px-3 py-2.5 border ${c.bg} ${c.border} ${is_paid ? 'opacity-70' : ''}`}>
+                    <div className="flex items-center justify-between">
+                      <p className={`text-sm font-medium ${is_paid ? 'line-through text-gray-400 dark:text-gray-500' : 'text-gray-700 dark:text-gray-200'}`}>
+                        {fd.label || FIN_DATE_LABELS[fd.kind] || fd.kind}
                       </p>
+                      {fd.amount && fd.amount !== '0' && (
+                        <p className={`text-sm font-semibold ${c.text}`}>
+                          {is_inflow ? '+' : ''}{fmt_currency(parseFloat(fd.amount), settings.currencySymbol)}
+                        </p>
+                      )}
+                    </div>
+                    {action_btn && (
+                      <div className="flex justify-end mt-1.5">
+                        {action_btn}
+                      </div>
                     )}
                   </div>
                 )
@@ -950,6 +1192,57 @@ export function CalendarPage() {
       {main_view === 'list' && (
         <div className="flex-1 overflow-y-auto pt-3">
           {render_list_view()}
+        </div>
+      )}
+
+      {/* Account picker sheet — for bill/loan actions when no account is linked */}
+      {pick_account_for !== null && (
+        <div className="fixed inset-0 z-50">
+          <div className="absolute inset-0 bg-black/40" onClick={() => set_pick_account_for(null)} />
+          <div className="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-900 rounded-t-2xl p-4 pb-10 max-h-[60vh] overflow-y-auto">
+            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-3">Select account to debit</p>
+            <div className="space-y-2">
+              {fin_accounts.map(acc => (
+                <button
+                  key={acc.id}
+                  onClick={() => confirm_pick_account(acc.id)}
+                  className="w-full text-left px-3 py-2.5 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-sm text-gray-800 dark:text-gray-100"
+                >
+                  {acc.name}
+                </button>
+              ))}
+            </div>
+            <button onClick={() => set_pick_account_for(null)} className="mt-4 w-full text-sm text-gray-400 dark:text-gray-500 py-2">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {/* Income log sheet — log actual income received for a month */}
+      {income_log_for !== null && (
+        <div className="fixed inset-0 z-50">
+          <div className="absolute inset-0 bg-black/40" onClick={() => set_income_log_for(null)} />
+          <div className="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-900 rounded-t-2xl p-4 pb-10">
+            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-0.5">Log income</p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mb-3">{income_log_for.source.name}</p>
+            <input
+              type="number"
+              inputMode="decimal"
+              value={income_log_for.amount}
+              onChange={e => set_income_log_for({ ...income_log_for, amount: e.target.value })}
+              className="w-full text-sm bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2.5 mb-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-white dark:placeholder-gray-500"
+              placeholder="Amount received"
+            />
+            <div className="flex gap-2">
+              <button onClick={() => set_income_log_for(null)} className="flex-1 text-sm text-gray-500 dark:text-gray-400 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700">Cancel</button>
+              <button
+                disabled={action_saving === income_log_for.source.id || !income_log_for.amount}
+                onClick={() => void confirm_log_income()}
+                className="flex-1 text-sm font-semibold text-white bg-indigo-600 py-2.5 rounded-xl disabled:opacity-50"
+              >
+                {action_saving === income_log_for.source.id ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

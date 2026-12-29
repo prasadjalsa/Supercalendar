@@ -269,6 +269,8 @@ export interface IncomeSource extends BaseRecord {
   rruleString: string
   // Per-month overrides: when present for a yearMonth, replaces expectedAmount in the forecast.
   monthlyOverrides?: Array<{ yearMonth: string; amount: string }>
+  // Per-month log: tracks when income was actually received.
+  monthlyStatus?: Array<{ yearMonth: string; actualAmount: string; loggedDate: string }>
 }
 
 export interface BillMonthStatus {
