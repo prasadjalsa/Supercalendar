@@ -57,11 +57,14 @@ async function get_device_tokens(uid) {
 }
 
 async function get_pending_jobs(uid) {
+  // Query only on fireAt (single-field, auto-indexed) to avoid needing a composite index.
+  // Filter sentAt === null in memory.
   const snap = await db.collection(`users/${uid}/reminderJobs`)
-    .where('sentAt', '==', null)
     .where('fireAt', '<=', now_iso)
     .get()
-  return snap.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data() }))
+  return snap.docs
+    .map(d => ({ id: d.id, ref: d.ref, ...d.data() }))
+    .filter(j => j.sentAt === null)
 }
 
 async function send_to_devices(tokens, job) {
