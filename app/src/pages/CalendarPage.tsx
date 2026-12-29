@@ -165,6 +165,7 @@ export function CalendarPage() {
   const [pick_account_for,  set_pick_account_for]  = useState<
     | { type: 'bill'; bill: Bill }
     | { type: 'loan'; loan: Loan }
+    | { type: 'card'; card: CreditCard; amount: string }
     | null
   >(null)
   const [income_log_for,    set_income_log_for]    = useState<
@@ -598,12 +599,35 @@ export function CalendarPage() {
     }
   }
 
+  function handle_log_card_payment(fd: FinancialDate) {
+    const card = fin_accounts.find(a => a.id === fd.sourceId && 'creditLimit' in a) as CreditCard | undefined
+    if (!card) return
+    if (card.payingAccountId) {
+      void do_log_card_payment(card, card.payingAccountId, fd.amount)
+    } else {
+      set_pick_account_for({ type: 'card', card, amount: fd.amount })
+    }
+  }
+
+  async function do_log_card_payment(card: CreditCard, account_id: string, amount: string) {
+    set_action_saving(card.id)
+    try {
+      await make_tx(account_id, amount, 'expense', `${card.name} – payment`, selected_date)
+      set_pick_account_for(null)
+      await load_month()
+    } catch { /* non-critical */ } finally {
+      set_action_saving(null)
+    }
+  }
+
   function confirm_pick_account(account_id: string) {
     if (!pick_account_for) return
     if (pick_account_for.type === 'bill') {
       void do_mark_bill_paid(pick_account_for.bill, account_id)
     } else if (pick_account_for.type === 'loan') {
       void do_log_loan_emi(pick_account_for.loan, account_id)
+    } else if (pick_account_for.type === 'card') {
+      void do_log_card_payment(pick_account_for.card, account_id, pick_account_for.amount)
     }
   }
 
@@ -723,6 +747,9 @@ export function CalendarPage() {
                   )
                   if (fd.kind === 'bill_due') return (
                     <button disabled={saving} onClick={() => handle_mark_bill_paid(fd)} className="text-xs font-semibold text-white bg-pink-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Mark paid'}</button>
+                  )
+                  if (fd.kind === 'card_due') return (
+                    <button disabled={saving} onClick={() => handle_log_card_payment(fd)} className="text-xs font-semibold text-white bg-red-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log payment'}</button>
                   )
                   if (fd.kind === 'rd_debit') return (
                     <button disabled={saving} onClick={() => void handle_log_rd(fd)} className="text-xs font-semibold text-white bg-orange-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log'}</button>
