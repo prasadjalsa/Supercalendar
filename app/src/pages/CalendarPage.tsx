@@ -447,8 +447,7 @@ export function CalendarPage() {
   // ── Financial action handlers ─────────────────────────────────────────────
 
   async function make_tx(account_id: string, amount: string, type: 'income' | 'expense', note: string, date: string): Promise<void> {
-    const tx: Transaction = {
-      ...newRecord(),
+    const tx = newRecord<Transaction>({
       date,
       amount,
       type,
@@ -464,7 +463,7 @@ export function CalendarPage() {
       originalTransactionId: null,
       reimbursable: false,
       taxTag: null,
-    }
+    })
     await save_transaction(tx)
   }
 
