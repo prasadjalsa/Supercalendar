@@ -124,11 +124,11 @@ export async function check_in_app_reminders(
   const jobs_snap = await getDocs(
     query(
       collection(remote_db, 'users', uid, 'reminderJobs'),
-      where('sentAt', '==', null),
       where('fireAt', '<=', now_iso)
     )
   )
   if (jobs_snap.empty) return
+  const unsent_jobs = jobs_snap.docs.filter(d => d.data().sentAt === null)
 
   const settings = await getSettings()
   const in_quiet = is_quiet_hours(
@@ -137,7 +137,7 @@ export async function check_in_app_reminders(
     settings.quietHoursEnd
   )
 
-  for (const job_doc of jobs_snap.docs) {
+  for (const job_doc of unsent_jobs) {
     const job = job_doc.data() as ReminderJob
     const action = classify_job(job, now)
 
