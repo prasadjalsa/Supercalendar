@@ -23,7 +23,7 @@ import {
   list_investments, list_income_sources,
   list_insurances, list_subscriptions,
   save_bill, save_rd, save_insurance, save_subscription,
-  save_income_source, save_transaction,
+  save_income_source, save_transaction, save_account,
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
@@ -165,11 +165,14 @@ export function CalendarPage() {
   const [pick_account_for,  set_pick_account_for]  = useState<
     | { type: 'bill'; bill: Bill }
     | { type: 'loan'; loan: Loan }
-    | { type: 'card'; card: CreditCard; amount: string }
     | null
   >(null)
   const [income_log_for,    set_income_log_for]    = useState<
     | { source: IncomeSource; amount: string }
+    | null
+  >(null)
+  const [card_pay_for,      set_card_pay_for]      = useState<
+    | { card: CreditCard; amount: string }
     | null
   >(null)
 
@@ -602,17 +605,16 @@ export function CalendarPage() {
   function handle_log_card_payment(fd: FinancialDate) {
     const card = fin_accounts.find(a => a.id === fd.sourceId && 'creditLimit' in a) as CreditCard | undefined
     if (!card) return
-    if (card.payingAccountId) {
-      void do_log_card_payment(card, card.payingAccountId, fd.amount)
-    } else {
-      set_pick_account_for({ type: 'card', card, amount: fd.amount })
-    }
+    set_card_pay_for({ card, amount: fd.amount })
   }
 
   async function do_log_card_payment(card: CreditCard, account_id: string, amount: string) {
     set_action_saving(card.id)
     try {
       await make_tx(account_id, amount, 'expense', `${card.name} – payment`, selected_date)
+      // Update lastStatementPaid so the card shows as paid on next load
+      await save_account({ ...card, lastStatementPaid: amount } as CreditCard)
+      set_card_pay_for(null)
       set_pick_account_for(null)
       await load_month()
     } catch { /* non-critical */ } finally {
@@ -626,8 +628,6 @@ export function CalendarPage() {
       void do_mark_bill_paid(pick_account_for.bill, account_id)
     } else if (pick_account_for.type === 'loan') {
       void do_log_loan_emi(pick_account_for.loan, account_id)
-    } else if (pick_account_for.type === 'card') {
-      void do_log_card_payment(pick_account_for.card, account_id, pick_account_for.amount)
     }
   }
 
@@ -1225,9 +1225,13 @@ export function CalendarPage() {
       {pick_account_for !== null && (
         <div className="fixed inset-0 z-50">
           <div className="absolute inset-0 bg-black/40" onClick={() => set_pick_account_for(null)} />
-          <div className="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-900 rounded-t-2xl p-4 pb-10 max-h-[60vh] overflow-y-auto">
+          <div
+            className="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-900 rounded-t-2xl px-4 pt-3 max-h-[70vh] flex flex-col"
+            style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom, 1.5rem))' }}
+          >
+            <div className="w-10 h-1 bg-gray-200 dark:bg-gray-700 rounded-full mx-auto mb-4" />
             <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-3">Select account to debit</p>
-            <div className="space-y-2">
+            <div className="space-y-2 overflow-y-auto flex-1 mb-3">
               {fin_accounts.map(acc => (
                 <button
                   key={acc.id}
@@ -1238,7 +1242,7 @@ export function CalendarPage() {
                 </button>
               ))}
             </div>
-            <button onClick={() => set_pick_account_for(null)} className="mt-4 w-full text-sm text-gray-400 dark:text-gray-500 py-2">Cancel</button>
+            <button onClick={() => set_pick_account_for(null)} className="w-full text-sm text-gray-500 dark:text-gray-400 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 mb-1">Cancel</button>
           </div>
         </div>
       )}
@@ -1247,7 +1251,11 @@ export function CalendarPage() {
       {income_log_for !== null && (
         <div className="fixed inset-0 z-50">
           <div className="absolute inset-0 bg-black/40" onClick={() => set_income_log_for(null)} />
-          <div className="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-900 rounded-t-2xl p-4 pb-10">
+          <div
+            className="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-900 rounded-t-2xl px-4 pt-3"
+            style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom, 1.5rem))' }}
+          >
+            <div className="w-10 h-1 bg-gray-200 dark:bg-gray-700 rounded-full mx-auto mb-4" />
             <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-0.5">Log income</p>
             <p className="text-xs text-gray-400 dark:text-gray-500 mb-3">{income_log_for.source.name}</p>
             <input
@@ -1268,6 +1276,58 @@ export function CalendarPage() {
                 {action_saving === income_log_for.source.id ? 'Saving…' : 'Save'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Card payment sheet — shows amount + account selection */}
+      {card_pay_for !== null && (
+        <div className="fixed inset-0 z-50">
+          <div className="absolute inset-0 bg-black/40" onClick={() => set_card_pay_for(null)} />
+          <div
+            className="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-900 rounded-t-2xl px-4 pt-3"
+            style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom, 1.5rem))' }}
+          >
+            <div className="w-10 h-1 bg-gray-200 dark:bg-gray-700 rounded-full mx-auto mb-4" />
+            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-0.5">Log card payment</p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mb-3">{card_pay_for.card.name}</p>
+            <input
+              type="number"
+              inputMode="decimal"
+              value={card_pay_for.amount}
+              onChange={e => set_card_pay_for({ ...card_pay_for, amount: e.target.value })}
+              className="w-full text-sm bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2.5 mb-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-white dark:placeholder-gray-500"
+              placeholder="Amount paid"
+            />
+            {card_pay_for.card.payingAccountId ? (
+              <div className="flex gap-2">
+                <button onClick={() => set_card_pay_for(null)} className="flex-1 text-sm text-gray-500 dark:text-gray-400 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700">Cancel</button>
+                <button
+                  disabled={action_saving === card_pay_for.card.id || !card_pay_for.amount}
+                  onClick={() => void do_log_card_payment(card_pay_for.card, card_pay_for.card.payingAccountId!, card_pay_for.amount)}
+                  className="flex-1 text-sm font-semibold text-white bg-red-600 py-2.5 rounded-xl disabled:opacity-50"
+                >
+                  {action_saving === card_pay_for.card.id ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Select account to pay from:</p>
+                <div className="space-y-2 max-h-40 overflow-y-auto mb-3">
+                  {fin_accounts.filter(a => !('creditLimit' in a)).map(acc => (
+                    <button
+                      key={acc.id}
+                      disabled={action_saving === card_pay_for.card.id || !card_pay_for.amount}
+                      onClick={() => void do_log_card_payment(card_pay_for.card, acc.id, card_pay_for.amount)}
+                      className="w-full text-left px-3 py-2.5 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-sm text-gray-800 dark:text-gray-100 disabled:opacity-50"
+                    >
+                      {acc.name}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={() => set_card_pay_for(null)} className="w-full text-sm text-gray-500 dark:text-gray-400 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700">Cancel</button>
+              </>
+            )}
           </div>
         </div>
       )}
