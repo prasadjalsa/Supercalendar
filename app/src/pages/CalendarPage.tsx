@@ -792,11 +792,9 @@ export function CalendarPage() {
           .filter(t => t.date === selected_date && t.note === `${card.name} – payment` && t.deletedAt === null)
           .first()
       }
-      const refund   = tx ? parseFloat(tx.amount) : 0
-      const new_paid = Math.max(0, parseFloat(card.lastStatementPaid ?? '0') - refund).toFixed(2)
       if (tx) await delete_transaction(tx.id)
-      // Always reset lastStatementPaid — this is the flag that drives "Paid ✓" on the calendar
-      await save_account({ ...card, lastStatementPaid: new_paid } as CreditCard)
+      // Always reset to '0' — unlog means "this payment didn't happen", regardless of tx find result
+      await save_account({ ...card, lastStatementPaid: '0' } as CreditCard)
       await load_month()
     } catch (err) {
       console.error('Unlog CC payment failed:', err)
