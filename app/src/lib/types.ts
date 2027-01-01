@@ -212,6 +212,7 @@ export interface Insurance extends BaseRecord {
   nextDueDate: string
   coverage: string
   policyDocument: string | null
+  accountId?: string | null         // bank account to debit premium from
   notifyDaysBefore?: number | null  // null = off, 0 = same day, 1/7/15 = days before nextDueDate
 }
 
