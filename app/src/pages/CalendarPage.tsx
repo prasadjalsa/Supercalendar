@@ -168,7 +168,7 @@ export function CalendarPage() {
     | null
   >(null)
   const [income_log_for,    set_income_log_for]    = useState<
-    | { source: IncomeSource; amount: string }
+    | { source: IncomeSource; amount: string; account_id: string | null }
     | null
   >(null)
   const [card_pay_for,      set_card_pay_for]      = useState<
@@ -450,7 +450,7 @@ export function CalendarPage() {
 
   // ── Financial action handlers ─────────────────────────────────────────────
 
-  async function make_tx(account_id: string, amount: string, type: 'income' | 'expense', note: string, date: string): Promise<void> {
+  async function make_tx(account_id: string, amount: string, type: 'income' | 'expense' | 'transfer', note: string, date: string, to_account_id: string | null = null): Promise<void> {
     const tx = newRecord<Transaction>({
       date,
       amount,
@@ -459,7 +459,7 @@ export function CalendarPage() {
       tags: [],
       paymentMethod: null,
       accountId: account_id,
-      toAccountId: null,
+      toAccountId: to_account_id,
       note,
       attachment: null,
       recurringId: null,
@@ -586,7 +586,7 @@ export function CalendarPage() {
 
   async function confirm_log_income() {
     if (!income_log_for) return
-    const { source, amount } = income_log_for
+    const { source, amount, account_id } = income_log_for
     set_action_saving(source.id)
     try {
       const ym = selected_date.slice(0, 7)
@@ -595,9 +595,15 @@ export function CalendarPage() {
         ? existing.map(s => s.yearMonth === ym ? { ...s, actualAmount: amount, loggedDate: selected_date } : s)
         : [...existing, { yearMonth: ym, actualAmount: amount, loggedDate: selected_date }]
       await save_income_source({ ...source, monthlyStatus: updated_status })
+      // Also create an income transaction so balance and transaction history reflect this
+      if (account_id) {
+        await make_tx(account_id, amount, 'income', `${source.name}`, selected_date)
+      }
       await load_month()
       set_income_log_for(null)
-    } catch { /* non-critical */ } finally {
+    } catch (err) {
+      console.error('Income log failed:', err)
+    } finally {
       set_action_saving(null)
     }
   }
@@ -611,13 +617,15 @@ export function CalendarPage() {
   async function do_log_card_payment(card: CreditCard, account_id: string, amount: string) {
     set_action_saving(card.id)
     try {
-      await make_tx(account_id, amount, 'expense', `${card.name} – payment`, selected_date)
-      // Update lastStatementPaid so the card shows as paid on next load
+      // Transfer from bank → card: bank balance decreases, CC owed tracked via lastStatementPaid
+      await make_tx(account_id, amount, 'transfer', `${card.name} – payment`, selected_date, card.id)
       await save_account({ ...card, lastStatementPaid: amount } as CreditCard)
       set_card_pay_for(null)
       set_pick_account_for(null)
       await load_month()
-    } catch { /* non-critical */ } finally {
+    } catch (err) {
+      console.error('CC payment failed:', err)
+    } finally {
       set_action_saving(null)
     }
   }
@@ -771,7 +779,7 @@ export function CalendarPage() {
                     const src = fin_income.find(s => s.id === fd.sourceId)
                     if (!src) return null
                     return (
-                      <button disabled={saving} onClick={() => set_income_log_for({ source: src, amount: fd.amount })} className="text-xs font-semibold text-white bg-green-600 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log'}</button>
+                      <button disabled={saving} onClick={() => set_income_log_for({ source: src, amount: fd.amount, account_id: null })} className="text-xs font-semibold text-white bg-green-600 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log'}</button>
                     )
                   }
                   return null
@@ -1266,6 +1274,22 @@ export function CalendarPage() {
               className="w-full text-sm bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2.5 mb-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:text-white dark:placeholder-gray-500"
               placeholder="Amount received"
             />
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Credit to account:</p>
+            <div className="space-y-2 max-h-40 overflow-y-auto mb-3">
+              {fin_accounts.filter(a => !('creditLimit' in a)).map(acc => (
+                <button
+                  key={acc.id}
+                  onClick={() => set_income_log_for({ ...income_log_for, account_id: acc.id })}
+                  className={`w-full text-left px-3 py-2.5 rounded-xl border text-sm
+                    ${income_log_for.account_id === acc.id
+                      ? 'border-green-300 dark:border-green-600 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                      : 'border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-gray-100'
+                    }`}
+                >
+                  {acc.name}
+                </button>
+              ))}
+            </div>
             <div className="flex gap-2">
               <button onClick={() => set_income_log_for(null)} className="flex-1 text-sm text-gray-500 dark:text-gray-400 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700">Cancel</button>
               <button

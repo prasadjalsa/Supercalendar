@@ -135,13 +135,24 @@ export function compute_financial_dates(
     // Advance until we're past the range. The due date is checked independently because it
     // always falls 15–30 days after the close — in the next month. We start one month early
     // so the due date from last month's close is captured in the current range.
+    // Determine if the last known statement is paid so we can mark it on the calendar
+    const known_due = card.lastStatementCloseDate
+      ? card_due_date(card.lastStatementCloseDate, card.dueDay)
+      : null
+    const billed = parseFloat(card.lastStatementAmount ?? '0')
+    const paid   = parseFloat(card.lastStatementPaid  ?? '0')
+    const is_last_statement_paid = billed > 0 && paid >= billed
+
     for (let i = 0; i < 15; i++) {
       const due = card_due_date(close_candidate, card.dueDay)
       if (close_candidate > range_end && due > range_end) break
       if (close_candidate >= range_start) {
         add(close_candidate, 'card_statement', card.id, '0', `${card.name} statement`, card.id)
       }
-      add(due, 'card_due', card.id, '0', `${card.name} payment due`, card.id)
+      // Use the actual statement amount for the known due date; '0' (unknown) for future ones
+      const due_amount = known_due === due ? (billed > 0 ? billed.toFixed(2) : '0') : '0'
+      const due_status = known_due === due && is_last_statement_paid ? 'paid' : 'expected'
+      add(due, 'card_due', card.id, due_amount, `${card.name} payment due`, card.id, due_status as FinancialDateStatus)
       close_candidate = addMonths(new Date(close_candidate), 1).toISOString().slice(0, 10)
     }
   }
