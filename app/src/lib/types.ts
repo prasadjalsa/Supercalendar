@@ -133,6 +133,7 @@ export interface Loan extends BaseRecord {
   emiHolidays: LoanEmiHoliday[]
   lastEmiDateOverride?: string | null
   notifyDaysBefore?: number | null  // null = off, 0 = same day, 1/7/15 = days before
+  paidDates?: string[]              // YYYY-MM-DD dates when EMI was logged as paid from calendar
   // remainingBalance and endDate are computed
 }
 

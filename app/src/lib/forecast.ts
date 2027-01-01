@@ -101,7 +101,8 @@ export function compute_financial_dates(
     while (clamp_to_month(y, m, loan.emiDay) <= end_date) {
       const date = clamp_to_month(y, m, loan.emiDay)
       if (in_range(date, range_start, end_date)) {
-        add(date, 'loan_emi', loan.id, loan.emiAmount, `${loan.name} EMI`, loan.payingAccountId ?? '')
+        const status: FinancialDateStatus = loan.paidDates?.includes(date) ? 'paid' : 'expected'
+        add(date, 'loan_emi', loan.id, loan.emiAmount, `${loan.name} EMI`, loan.payingAccountId ?? '', status)
       }
       m++; if (m > 11) { m = 0; y++ }
     }
@@ -380,6 +381,8 @@ export function compute_forecast(
     const confidence: 'fixed' | 'estimated' = src.type === 'fixed' ? 'fixed' : 'estimated'
     for (const d of dates) {
       const ym = d.slice(0, 7)
+      // Skip months already logged — money already received, don't double-count in forecast
+      if (src.monthlyStatus?.find(s => s.yearMonth === ym)) continue
       const override = src.monthlyOverrides?.find(o => o.yearMonth === ym)
       const amount = override ? override.amount : src.expectedAmount
       add_item(d, src.id, '', amount, src.name, confidence)
@@ -403,7 +406,7 @@ export function compute_forecast(
     if (m > 11) { m = 0; y++ }
     while (clamp_to_month(y, m, loan.emiDay) <= range_end) {
       const date = clamp_to_month(y, m, loan.emiDay)
-      if (date >= range_start && date <= loan_end) {
+      if (date >= range_start && date <= loan_end && !loan.paidDates?.includes(date)) {
         add_item(date, loan.id, loan.payingAccountId ?? '', `-${loan.emiAmount}`, `${loan.name} EMI`, 'fixed')
       }
       m++; if (m > 11) { m = 0; y++ }

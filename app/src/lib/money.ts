@@ -245,6 +245,13 @@ export async function list_all_transactions(): Promise<Transaction[]> {
     .toArray()
 }
 
+// Finds the first non-deleted transaction linked to a source (by recurringId) on a given date.
+export async function find_tx_by_recurring(recurring_id: string, date: string): Promise<Transaction | undefined> {
+  return db.transactions
+    .filter(t => t.recurringId === recurring_id && t.date === date && t.deletedAt === null)
+    .first()
+}
+
 // ── Insurance ─────────────────────────────────────────────────────────────────
 
 export async function save_insurance(item: Insurance): Promise<void> {

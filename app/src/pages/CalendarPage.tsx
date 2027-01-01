@@ -23,7 +23,8 @@ import {
   list_investments, list_income_sources,
   list_insurances, list_subscriptions,
   save_bill, save_rd, save_insurance, save_subscription,
-  save_income_source, save_transaction, save_account,
+  save_income_source, save_transaction, save_account, save_loan,
+  delete_transaction, find_tx_by_recurring,
 } from '../lib/money'
 import { compute_financial_dates } from '../lib/forecast'
 import { useSyncRefresh } from '../hooks/useSyncRefresh'
@@ -163,8 +164,11 @@ export function CalendarPage() {
   const [fin_accounts,      set_fin_accounts]      = useState<(Account | CreditCard)[]>([])
   const [action_saving,     set_action_saving]     = useState<string | null>(null)
   const [pick_account_for,  set_pick_account_for]  = useState<
-    | { type: 'bill'; bill: Bill }
-    | { type: 'loan'; loan: Loan }
+    | { type: 'bill';         bill: Bill }
+    | { type: 'loan';         loan: Loan }
+    | { type: 'sip';          inv:  Investment }
+    | { type: 'insurance';    ins:  Insurance }
+    | { type: 'subscription'; sub:  Subscription }
     | null
   >(null)
   const [income_log_for,    set_income_log_for]    = useState<
@@ -450,25 +454,22 @@ export function CalendarPage() {
 
   // ── Financial action handlers ─────────────────────────────────────────────
 
-  async function make_tx(account_id: string, amount: string, type: 'income' | 'expense' | 'transfer', note: string, date: string, to_account_id: string | null = null): Promise<void> {
+  async function make_tx(account_id: string, amount: string, type: 'income' | 'expense' | 'transfer', note: string, date: string, to_account_id: string | null = null, recurring_id: string | null = null): Promise<void> {
     const tx = newRecord<Transaction>({
-      date,
-      amount,
-      type,
-      category: null,
-      tags: [],
-      paymentMethod: null,
-      accountId: account_id,
-      toAccountId: to_account_id,
-      note,
-      attachment: null,
-      recurringId: null,
-      emiId: null,
-      originalTransactionId: null,
-      reimbursable: false,
-      taxTag: null,
+      date, amount, type, category: null, tags: [], paymentMethod: null,
+      accountId: account_id, toAccountId: to_account_id, note,
+      attachment: null, recurringId: recurring_id, emiId: null,
+      originalTransactionId: null, reimbursable: false, taxTag: null,
     })
     await save_transaction(tx)
+  }
+
+  // Deletes all non-deleted transactions linked to a source on a specific date.
+  async function delete_linked_tx(recurring_id: string, date: string): Promise<void> {
+    const all = await db.transactions
+      .filter(t => t.recurringId === recurring_id && t.date === date && t.deletedAt === null)
+      .toArray()
+    for (const tx of all) await delete_transaction(tx.id)
   }
 
   function handle_mark_bill_paid(fd: FinancialDate) {
@@ -485,13 +486,34 @@ export function CalendarPage() {
     set_action_saving(bill.id)
     try {
       const ym = selected_date.slice(0, 7)
-      if (!bill.monthlyStatus.find(s => s.yearMonth === ym)) {
-        await save_bill({ ...bill, monthlyStatus: [...bill.monthlyStatus, { yearMonth: ym, paid: true, paidDate: selected_date }] })
+      // Duplicate guard: skip if already paid this month
+      if (bill.monthlyStatus.find(s => s.yearMonth === ym && s.paid)) {
+        set_pick_account_for(null)
+        return
       }
-      await make_tx(account_id, bill.amount, 'expense', `${bill.name} – bill payment`, selected_date)
+      await save_bill({ ...bill, monthlyStatus: [...bill.monthlyStatus, { yearMonth: ym, paid: true, paidDate: selected_date }] })
+      await make_tx(account_id, bill.amount, 'expense', `${bill.name} – bill payment`, selected_date, null, bill.id)
       set_pick_account_for(null)
       await load_month()
-    } catch { /* non-critical */ } finally {
+    } catch (err) {
+      console.error('Bill payment failed:', err)
+    } finally {
+      set_action_saving(null)
+    }
+  }
+
+  async function handle_unlog_bill(fd: FinancialDate) {
+    const bill = fin_bills.find(b => b.id === fd.sourceId)
+    if (!bill) return
+    set_action_saving(bill.id)
+    try {
+      const ym = selected_date.slice(0, 7)
+      await save_bill({ ...bill, monthlyStatus: bill.monthlyStatus.filter(s => s.yearMonth !== ym) })
+      await delete_linked_tx(bill.id, selected_date)
+      await load_month()
+    } catch (err) {
+      console.error('Unlog bill failed:', err)
+    } finally {
       set_action_saving(null)
     }
   }
@@ -509,10 +531,31 @@ export function CalendarPage() {
   async function do_log_loan_emi(loan: Loan, account_id: string) {
     set_action_saving(loan.id)
     try {
-      await make_tx(account_id, loan.emiAmount, 'expense', `${loan.name} – EMI`, selected_date)
+      // Duplicate guard
+      if (loan.paidDates?.includes(selected_date)) { set_pick_account_for(null); return }
+      const updated_loan: Loan = { ...loan, paidDates: [...(loan.paidDates ?? []), selected_date] }
+      await save_loan(updated_loan)
+      await make_tx(account_id, loan.emiAmount, 'expense', `${loan.name} – EMI`, selected_date, null, loan.id)
       set_pick_account_for(null)
       await load_month()
-    } catch { /* non-critical */ } finally {
+    } catch (err) {
+      console.error('Loan EMI log failed:', err)
+    } finally {
+      set_action_saving(null)
+    }
+  }
+
+  async function handle_unlog_loan_emi(fd: FinancialDate) {
+    const loan = fin_loans.find(l => l.id === fd.sourceId)
+    if (!loan) return
+    set_action_saving(loan.id)
+    try {
+      await save_loan({ ...loan, paidDates: (loan.paidDates ?? []).filter(d => d !== selected_date) })
+      await delete_linked_tx(loan.id, selected_date)
+      await load_month()
+    } catch (err) {
+      console.error('Unlog EMI failed:', err)
+    } finally {
       set_action_saving(null)
     }
   }
@@ -522,6 +565,9 @@ export function CalendarPage() {
     if (!rd) return
     set_action_saving(rd.id)
     try {
+      // Duplicate guard
+      const existing_tx = await find_tx_by_recurring(rd.id, selected_date)
+      if (existing_tx) { await load_month(); return }
       const updated_installments = rd.installments.map(inst =>
         inst.date === selected_date && inst.status === 'scheduled'
           ? { ...inst, status: 'paid' as const }
@@ -529,44 +575,116 @@ export function CalendarPage() {
       )
       await save_rd({ ...rd, installments: updated_installments })
       if (rd.debitAccountId) {
-        await make_tx(rd.debitAccountId, rd.monthlyInstallment, 'expense', `${rd.name} – installment`, selected_date)
+        await make_tx(rd.debitAccountId, rd.monthlyInstallment, 'expense', `${rd.name} – installment`, selected_date, null, rd.id)
+      } else {
+        console.warn('RD has no debitAccountId — installment marked paid but no transaction created')
       }
       await load_month()
-    } catch { /* non-critical */ } finally {
+    } catch (err) {
+      console.error('RD log failed:', err)
+    } finally {
       set_action_saving(null)
     }
   }
 
-  async function handle_log_sip(fd: FinancialDate) {
+  async function handle_unlog_rd(fd: FinancialDate) {
+    const rd = fin_rds.find(r => r.id === fd.sourceId)
+    if (!rd) return
+    set_action_saving(rd.id)
+    try {
+      const updated_installments = rd.installments.map(inst =>
+        inst.date === selected_date && inst.status === 'paid'
+          ? { ...inst, status: 'scheduled' as const }
+          : inst
+      )
+      await save_rd({ ...rd, installments: updated_installments })
+      await delete_linked_tx(rd.id, selected_date)
+      await load_month()
+    } catch (err) {
+      console.error('Unlog RD failed:', err)
+    } finally {
+      set_action_saving(null)
+    }
+  }
+
+  function handle_log_sip(fd: FinancialDate) {
     const inv = fin_investments.find(i => i.id === fd.sourceId)
-    if (!inv?.accountId || !inv.monthlyAmount) return
+    if (!inv?.monthlyAmount) return
+    // SIP debits a BANK account (source) and credits the investment account (destination).
+    // inv.accountId is the investment account — show picker to choose which bank to debit.
+    set_pick_account_for({ type: 'sip', inv })
+  }
+
+  async function do_log_sip(inv: Investment, bank_account_id: string) {
+    if (!inv.monthlyAmount) return
     set_action_saving(inv.id)
     try {
-      await make_tx(inv.accountId, inv.monthlyAmount, 'expense', `${inv.name} – SIP`, selected_date)
+      // Duplicate guard
+      const existing_tx = await find_tx_by_recurring(inv.id, selected_date)
+      if (existing_tx) { set_pick_account_for(null); return }
+      // Transfer from bank → investment account
+      await make_tx(bank_account_id, inv.monthlyAmount, 'transfer', `${inv.name} – SIP`, selected_date, inv.accountId, inv.id)
+      set_pick_account_for(null)
       await load_month()
-    } catch { /* non-critical */ } finally {
+    } catch (err) {
+      console.error('SIP log failed:', err)
+    } finally {
       set_action_saving(null)
     }
   }
 
-  async function handle_renew_insurance(fd: FinancialDate) {
+  async function handle_unlog_sip(fd: FinancialDate) {
+    const inv = fin_investments.find(i => i.id === fd.sourceId)
+    if (!inv) return
+    set_action_saving(inv.id)
+    try {
+      await delete_linked_tx(inv.id, selected_date)
+      await load_month()
+    } catch (err) {
+      console.error('Unlog SIP failed:', err)
+    } finally {
+      set_action_saving(null)
+    }
+  }
+
+  function handle_renew_insurance(fd: FinancialDate) {
     const ins = fin_insurances.find(i => i.id === fd.sourceId)
     if (!ins) return
+    if (ins.accountId) {
+      void do_renew_insurance(ins, ins.accountId)
+    } else {
+      set_pick_account_for({ type: 'insurance', ins })
+    }
+  }
+
+  async function do_renew_insurance(ins: Insurance, account_id: string) {
     set_action_saving(ins.id)
     try {
       const freq_months: Record<string, number> = { monthly: 1, quarterly: 3, half_yearly: 6, annual: 12 }
       const months = freq_months[ins.frequency] ?? 12
       const new_date = format(addMonths(new Date(ins.nextDueDate + 'T00:00:00'), months), 'yyyy-MM-dd')
       await save_insurance({ ...ins, nextDueDate: new_date })
+      await make_tx(account_id, ins.premium, 'expense', `${ins.name} – premium`, selected_date, null, ins.id)
+      set_pick_account_for(null)
       await load_month()
-    } catch { /* non-critical */ } finally {
+    } catch (err) {
+      console.error('Insurance renewal failed:', err)
+    } finally {
       set_action_saving(null)
     }
   }
 
-  async function handle_renew_subscription(fd: FinancialDate) {
+  function handle_renew_subscription(fd: FinancialDate) {
     const sub = fin_subscriptions.find(s => s.id === fd.sourceId)
     if (!sub) return
+    if (sub.accountId) {
+      void do_renew_subscription(sub, sub.accountId)
+    } else {
+      set_pick_account_for({ type: 'subscription', sub })
+    }
+  }
+
+  async function do_renew_subscription(sub: Subscription, account_id: string) {
     set_action_saving(sub.id)
     try {
       let new_date: string
@@ -578,8 +696,12 @@ export function CalendarPage() {
         new_date = format(addMonths(new Date(sub.renewalDate + 'T00:00:00'), months), 'yyyy-MM-dd')
       }
       await save_subscription({ ...sub, renewalDate: new_date })
+      await make_tx(account_id, sub.amount, 'expense', `${sub.name} – renewal`, selected_date, null, sub.id)
+      set_pick_account_for(null)
       await load_month()
-    } catch { /* non-critical */ } finally {
+    } catch (err) {
+      console.error('Subscription renewal failed:', err)
+    } finally {
       set_action_saving(null)
     }
   }
@@ -587,17 +709,19 @@ export function CalendarPage() {
   async function confirm_log_income() {
     if (!income_log_for) return
     const { source, amount, account_id } = income_log_for
+    if (!account_id) return   // account selection is required
     set_action_saving(source.id)
     try {
       const ym = selected_date.slice(0, 7)
+      // Duplicate guard: if already logged this month, update amount but don't create another transaction
+      const already_logged = source.monthlyStatus?.find(s => s.yearMonth === ym)
       const existing = source.monthlyStatus ?? []
-      const updated_status = existing.find(s => s.yearMonth === ym)
+      const updated_status = already_logged
         ? existing.map(s => s.yearMonth === ym ? { ...s, actualAmount: amount, loggedDate: selected_date } : s)
         : [...existing, { yearMonth: ym, actualAmount: amount, loggedDate: selected_date }]
       await save_income_source({ ...source, monthlyStatus: updated_status })
-      // Also create an income transaction so balance and transaction history reflect this
-      if (account_id) {
-        await make_tx(account_id, amount, 'income', `${source.name}`, selected_date)
+      if (!already_logged) {
+        await make_tx(account_id, amount, 'income', source.name, selected_date, null, source.id)
       }
       await load_month()
       set_income_log_for(null)
@@ -608,18 +732,44 @@ export function CalendarPage() {
     }
   }
 
+  async function handle_unlog_income(fd: FinancialDate) {
+    const src = fin_income.find(s => s.id === fd.sourceId)
+    if (!src) return
+    set_action_saving(src.id)
+    try {
+      const ym = selected_date.slice(0, 7)
+      await save_income_source({ ...src, monthlyStatus: (src.monthlyStatus ?? []).filter(s => s.yearMonth !== ym) })
+      await delete_linked_tx(src.id, selected_date)
+      await load_month()
+    } catch (err) {
+      console.error('Unlog income failed:', err)
+    } finally {
+      set_action_saving(null)
+    }
+  }
+
   function handle_log_card_payment(fd: FinancialDate) {
     const card = fin_accounts.find(a => a.id === fd.sourceId && 'creditLimit' in a) as CreditCard | undefined
     if (!card) return
-    set_card_pay_for({ card, amount: fd.amount })
+    // Pre-fill with remaining (statement - already paid), not the full amount
+    const billed    = parseFloat(card.lastStatementAmount ?? '0')
+    const already   = parseFloat(card.lastStatementPaid  ?? '0')
+    const remaining = Math.max(0, billed - already)
+    const pre_fill  = remaining > 0 ? remaining.toFixed(2) : fd.amount
+    set_card_pay_for({ card, amount: pre_fill })
   }
 
   async function do_log_card_payment(card: CreditCard, account_id: string, amount: string) {
     set_action_saving(card.id)
     try {
-      // Transfer from bank → card: bank balance decreases, CC owed tracked via lastStatementPaid
-      await make_tx(account_id, amount, 'transfer', `${card.name} – payment`, selected_date, card.id)
-      await save_account({ ...card, lastStatementPaid: amount } as CreditCard)
+      // Duplicate guard
+      const existing_tx = await find_tx_by_recurring(card.id, selected_date)
+      if (existing_tx) { set_card_pay_for(null); set_pick_account_for(null); return }
+      // Accumulate paid amount instead of replacing
+      const already_paid  = parseFloat(card.lastStatementPaid ?? '0')
+      const new_paid      = (already_paid + parseFloat(amount)).toFixed(2)
+      await make_tx(account_id, amount, 'transfer', `${card.name} – payment`, selected_date, card.id, card.id)
+      await save_account({ ...card, lastStatementPaid: new_paid } as CreditCard)
       set_card_pay_for(null)
       set_pick_account_for(null)
       await load_month()
@@ -630,13 +780,33 @@ export function CalendarPage() {
     }
   }
 
+  async function handle_unlog_card_payment(fd: FinancialDate) {
+    const card = fin_accounts.find(a => a.id === fd.sourceId && 'creditLimit' in a) as CreditCard | undefined
+    if (!card) return
+    set_action_saving(card.id)
+    try {
+      const tx = await find_tx_by_recurring(card.id, selected_date)
+      if (tx) {
+        const refund = parseFloat(tx.amount)
+        const new_paid = Math.max(0, parseFloat(card.lastStatementPaid ?? '0') - refund).toFixed(2)
+        await delete_transaction(tx.id)
+        await save_account({ ...card, lastStatementPaid: new_paid } as CreditCard)
+      }
+      await load_month()
+    } catch (err) {
+      console.error('Unlog CC payment failed:', err)
+    } finally {
+      set_action_saving(null)
+    }
+  }
+
   function confirm_pick_account(account_id: string) {
     if (!pick_account_for) return
-    if (pick_account_for.type === 'bill') {
-      void do_mark_bill_paid(pick_account_for.bill, account_id)
-    } else if (pick_account_for.type === 'loan') {
-      void do_log_loan_emi(pick_account_for.loan, account_id)
-    }
+    if (pick_account_for.type === 'bill')         void do_mark_bill_paid(pick_account_for.bill, account_id)
+    else if (pick_account_for.type === 'loan')    void do_log_loan_emi(pick_account_for.loan, account_id)
+    else if (pick_account_for.type === 'sip')     void do_log_sip(pick_account_for.inv, account_id)
+    else if (pick_account_for.type === 'insurance')    void do_renew_insurance(pick_account_for.ins, account_id)
+    else if (pick_account_for.type === 'subscription') void do_renew_subscription(pick_account_for.sub, account_id)
   }
 
   // Navigate prev/next based on current view
@@ -749,6 +919,7 @@ export function CalendarPage() {
                 const is_paid   = fd.status === 'paid'
                 const saving    = action_saving === fd.sourceId
                 const action_btn = (() => {
+                  // Income: show Logged ✓ + Edit + Unlog when paid
                   if (fd.kind === 'income' && is_paid) {
                     const src = fin_income.find(s => s.id === fd.sourceId)
                     if (!src) return <span className="text-xs font-semibold text-green-600 dark:text-green-400">Logged ✓</span>
@@ -756,14 +927,27 @@ export function CalendarPage() {
                     return (
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-semibold text-green-600 dark:text-green-400">Logged ✓</span>
-                        <button
-                          onClick={() => set_income_log_for({ source: src, amount: logged_entry?.actualAmount ?? fd.amount, account_id: null })}
-                          className="text-xs text-gray-400 dark:text-gray-500 underline"
-                        >Edit</button>
+                        <button onClick={() => set_income_log_for({ source: src, amount: logged_entry?.actualAmount ?? fd.amount, account_id: null })} className="text-xs text-gray-400 dark:text-gray-500 underline">Edit</button>
+                        <button disabled={saving} onClick={() => void handle_unlog_income(fd)} className="text-xs text-red-400 underline disabled:opacity-50">Unlog</button>
                       </div>
                     )
                   }
-                  if (is_paid) return <span className="text-xs font-semibold text-green-600 dark:text-green-400">Paid ✓</span>
+                  // All other paid types: show Paid ✓ + Unlog
+                  if (is_paid) {
+                    const unlog_fn =
+                      fd.kind === 'bill_due'     ? () => void handle_unlog_bill(fd) :
+                      fd.kind === 'loan_emi'     ? () => void handle_unlog_loan_emi(fd) :
+                      fd.kind === 'rd_debit'     ? () => void handle_unlog_rd(fd) :
+                      fd.kind === 'sip'          ? () => void handle_unlog_sip(fd) :
+                      fd.kind === 'card_due'     ? () => void handle_unlog_card_payment(fd) :
+                      null
+                    return (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-green-600 dark:text-green-400">Paid ✓</span>
+                        {unlog_fn && <button disabled={saving} onClick={unlog_fn} className="text-xs text-red-400 underline disabled:opacity-50">Unlog</button>}
+                      </div>
+                    )
+                  }
                   if (fd.kind === 'loan_emi') return (
                     <button disabled={saving} onClick={() => handle_log_loan_emi(fd)} className="text-xs font-semibold text-white bg-rose-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log EMI'}</button>
                   )
@@ -778,16 +962,16 @@ export function CalendarPage() {
                   )
                   if (fd.kind === 'sip') {
                     const inv = fin_investments.find(inv_item => inv_item.id === fd.sourceId)
-                    if (!inv?.accountId || !inv.monthlyAmount) return null
+                    if (!inv?.monthlyAmount) return null
                     return (
-                      <button disabled={saving} onClick={() => void handle_log_sip(fd)} className="text-xs font-semibold text-white bg-indigo-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log SIP'}</button>
+                      <button disabled={saving} onClick={() => handle_log_sip(fd)} className="text-xs font-semibold text-white bg-indigo-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log SIP'}</button>
                     )
                   }
                   if (fd.kind === 'insurance_premium') return (
-                    <button disabled={saving} onClick={() => void handle_renew_insurance(fd)} className="text-xs font-semibold text-white bg-cyan-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Renew'}</button>
+                    <button disabled={saving} onClick={() => handle_renew_insurance(fd)} className="text-xs font-semibold text-white bg-cyan-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Renew'}</button>
                   )
                   if (fd.kind === 'subscription_renewal') return (
-                    <button disabled={saving} onClick={() => void handle_renew_subscription(fd)} className="text-xs font-semibold text-white bg-purple-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Renew'}</button>
+                    <button disabled={saving} onClick={() => handle_renew_subscription(fd)} className="text-xs font-semibold text-white bg-purple-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Renew'}</button>
                   )
                   if (fd.kind === 'income') {
                     const src = fin_income.find(s => s.id === fd.sourceId)
@@ -1243,7 +1427,7 @@ export function CalendarPage() {
         </div>
       )}
 
-      {/* Account picker sheet — for bill/loan actions when no account is linked */}
+      {/* Account picker sheet — for bill/loan/sip/insurance/subscription when no account is linked */}
       {pick_account_for !== null && (
         <div className="fixed inset-0 z-50">
           <div className="absolute inset-0 bg-black/40" onClick={() => set_pick_account_for(null)} />
@@ -1252,9 +1436,18 @@ export function CalendarPage() {
             style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom, 1.5rem))' }}
           >
             <div className="w-10 h-1 bg-gray-200 dark:bg-gray-700 rounded-full mx-auto mb-4" />
-            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-3">Select account to debit</p>
+            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-0.5">
+              {pick_account_for.type === 'sip' ? 'Debit SIP from account' : 'Select account to debit'}
+            </p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mb-3">
+              {pick_account_for.type === 'bill'         ? pick_account_for.bill.name :
+               pick_account_for.type === 'loan'         ? pick_account_for.loan.name :
+               pick_account_for.type === 'sip'          ? pick_account_for.inv.name :
+               pick_account_for.type === 'insurance'    ? pick_account_for.ins.name :
+               pick_account_for.type === 'subscription' ? pick_account_for.sub.name : ''}
+            </p>
             <div className="space-y-2 overflow-y-auto flex-1 mb-3">
-              {fin_accounts.map(acc => (
+              {fin_accounts.filter(a => !('creditLimit' in a)).map(acc => (
                 <button
                   key={acc.id}
                   onClick={() => confirm_pick_account(acc.id)}
