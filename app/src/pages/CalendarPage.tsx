@@ -1450,7 +1450,10 @@ export function CalendarPage() {
                pick_account_for.type === 'subscription' ? pick_account_for.sub.name : ''}
             </p>
             <div className="space-y-2 overflow-y-auto flex-1 mb-3">
-              {fin_accounts.filter(a => !('creditLimit' in a)).map(acc => (
+              {fin_accounts
+                // SIP must debit from a bank/cash account (transfer to investment); all other types allow CC too
+                .filter(a => a.deletedAt === null && (pick_account_for.type === 'sip' ? !('creditLimit' in a) : true))
+                .map(acc => (
                 <button
                   key={acc.id}
                   onClick={() => confirm_pick_account(acc.id)}
