@@ -749,6 +749,20 @@ export function CalendarPage() {
                 const is_paid   = fd.status === 'paid'
                 const saving    = action_saving === fd.sourceId
                 const action_btn = (() => {
+                  if (fd.kind === 'income' && is_paid) {
+                    const src = fin_income.find(s => s.id === fd.sourceId)
+                    if (!src) return <span className="text-xs font-semibold text-green-600 dark:text-green-400">Logged ✓</span>
+                    const logged_entry = src.monthlyStatus?.find(s => s.yearMonth === selected_date.slice(0, 7))
+                    return (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-green-600 dark:text-green-400">Logged ✓</span>
+                        <button
+                          onClick={() => set_income_log_for({ source: src, amount: logged_entry?.actualAmount ?? fd.amount, account_id: null })}
+                          className="text-xs text-gray-400 dark:text-gray-500 underline"
+                        >Edit</button>
+                      </div>
+                    )
+                  }
                   if (is_paid) return <span className="text-xs font-semibold text-green-600 dark:text-green-400">Paid ✓</span>
                   if (fd.kind === 'loan_emi') return (
                     <button disabled={saving} onClick={() => handle_log_loan_emi(fd)} className="text-xs font-semibold text-white bg-rose-500 px-2.5 py-1 rounded-lg disabled:opacity-50">{saving ? '…' : 'Log EMI'}</button>
