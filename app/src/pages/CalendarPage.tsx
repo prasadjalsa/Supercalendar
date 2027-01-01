@@ -785,13 +785,18 @@ export function CalendarPage() {
     if (!card) return
     set_action_saving(card.id)
     try {
-      const tx = await find_tx_by_recurring(card.id, selected_date)
-      if (tx) {
-        const refund = parseFloat(tx.amount)
-        const new_paid = Math.max(0, parseFloat(card.lastStatementPaid ?? '0') - refund).toFixed(2)
-        await delete_transaction(tx.id)
-        await save_account({ ...card, lastStatementPaid: new_paid } as CreditCard)
+      // Try recurringId first; fall back to note+date for transactions logged before the recurringId fix
+      let tx = await find_tx_by_recurring(card.id, selected_date)
+      if (!tx) {
+        tx = await db.transactions
+          .filter(t => t.date === selected_date && t.note === `${card.name} – payment` && t.deletedAt === null)
+          .first()
       }
+      const refund   = tx ? parseFloat(tx.amount) : 0
+      const new_paid = Math.max(0, parseFloat(card.lastStatementPaid ?? '0') - refund).toFixed(2)
+      if (tx) await delete_transaction(tx.id)
+      // Always reset lastStatementPaid — this is the flag that drives "Paid ✓" on the calendar
+      await save_account({ ...card, lastStatementPaid: new_paid } as CreditCard)
       await load_month()
     } catch (err) {
       console.error('Unlog CC payment failed:', err)
