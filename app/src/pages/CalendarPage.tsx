@@ -765,11 +765,12 @@ export function CalendarPage() {
       // Duplicate guard
       const existing_tx = await find_tx_by_recurring(card.id, selected_date)
       if (existing_tx) { set_card_pay_for(null); set_pick_account_for(null); return }
-      // Accumulate paid amount instead of replacing
-      const already_paid  = parseFloat(card.lastStatementPaid ?? '0')
-      const new_paid      = (already_paid + parseFloat(amount)).toFixed(2)
+      // Accumulate paid amount instead of replacing; reduce openingBalance so MoneyPage balance updates
+      const already_paid   = parseFloat(card.lastStatementPaid ?? '0')
+      const new_paid       = (already_paid + parseFloat(amount)).toFixed(2)
+      const new_balance    = Math.max(0, parseFloat(card.openingBalance ?? '0') - parseFloat(amount)).toFixed(2)
       await make_tx(account_id, amount, 'transfer', `${card.name} – payment`, selected_date, card.id, card.id)
-      await save_account({ ...card, lastStatementPaid: new_paid } as CreditCard)
+      await save_account({ ...card, lastStatementPaid: new_paid, openingBalance: new_balance } as CreditCard)
       set_card_pay_for(null)
       set_pick_account_for(null)
       await load_month()
@@ -793,8 +794,10 @@ export function CalendarPage() {
           .first()
       }
       if (tx) await delete_transaction(tx.id)
-      // Always reset to '0' — unlog means "this payment didn't happen", regardless of tx find result
-      await save_account({ ...card, lastStatementPaid: '0' } as CreditCard)
+      // Restore openingBalance by the amount that was paid, then reset lastStatementPaid
+      const refund         = parseFloat(card.lastStatementPaid ?? '0')
+      const restored_bal   = (parseFloat(card.openingBalance ?? '0') + refund).toFixed(2)
+      await save_account({ ...card, lastStatementPaid: '0', openingBalance: restored_bal } as CreditCard)
       await load_month()
     } catch (err) {
       console.error('Unlog CC payment failed:', err)

@@ -57,10 +57,19 @@ export function RDForm({ initial, onSave, onClose, onDelete }: RDFormProps) {
       let installments: RdInstallment[]
       if (initial) {
         const sorted = [...initial.installments].sort((a, b) => a.date.localeCompare(b.date))
-        installments = sorted.map((inst, idx) => ({
-          ...inst,
-          status: idx < paid_count ? 'paid' : 'scheduled',
-        }))
+        installments = sorted.map((inst, idx) => {
+          const is_paid = idx < paid_count
+          if (is_paid) return { ...inst, status: 'paid' as const }
+          // Recalculate date with (potentially changed) debitDay — keep same year-month
+          const [yr, mo] = inst.date.split('-').map(Number)
+          const month_date = new Date(yr, mo - 1, 1)
+          const actual_day = Math.min(day, getDaysInMonth(month_date))
+          return {
+            ...inst,
+            date:   format(setDate(month_date, actual_day), 'yyyy-MM-dd'),
+            status: 'scheduled' as const,
+          }
+        })
       } else {
         const start = new Date(start_date)
         installments = Array.from({ length: n }, (_, i) => {
